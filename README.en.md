@@ -100,7 +100,7 @@ All the mods speak English, Simplified Chinese, Traditional Chinese, Japanese, K
 
 ## Repository layout
 
-The seven Claude Code mods live in `claude-code/`. Extensions for other coding-agent harnesses go in one folder per harness; for now `pi/` and `deepseek/` hold only a README and no extensions yet.
+The six Claude Code mods live in `claude-code/`. Extensions for other coding-agent harnesses go in one folder per harness; for now `pi/` and `deepseek/` hold only a README and no extensions yet.
 
 | Folder | Harness | What goes there |
 | --- | --- | --- |

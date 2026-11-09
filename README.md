@@ -100,7 +100,7 @@ claude plugin uninstall <mod>@hoobnn-agent-mods
 
 ## 仓库结构
 
-Claude Code 的七个 mod 放在 `claude-code/`。其他编程 Agent 工具的扩展按工具分目录存放，目前 `pi/` 和 `deepseek/` 只有说明文件，还没有收录扩展。
+Claude Code 的六个 mod 放在 `claude-code/`。其他编程 Agent 工具的扩展按工具分目录存放，目前 `pi/` 和 `deepseek/` 只有说明文件，还没有收录扩展。
 
 | 目录 | 对应工具 | 放什么 |
 | --- | --- | --- |
