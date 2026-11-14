@@ -9,6 +9,7 @@
   "homepage": "https://github.com/hoobnn/hoobnn-agent-mods",
   "repository": "https://github.com/hoobnn/hoobnn-agent-mods",
   "license": "MIT",
+  "icon": "./assets/icon.png",
   "keywords": [
     "claude-code",
     "spinner",
