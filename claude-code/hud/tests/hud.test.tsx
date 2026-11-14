@@ -130,7 +130,7 @@ function host(on: On, stored: Record<string, unknown> | null = {}) {
 
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 140, scroll: { offset: 0, bodyRows: 19 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 140, scroll: { offset: 0, bodyRows: 19 }, view: {} },
 } as const
 
 test('ansi spans keep colors and text', async () => {
@@ -488,9 +488,16 @@ test('a long turn toasts, notifies and chimes, then the summary joins the HUD', 
     toasts.push(e.text)
     return { value: undefined }
   })
+  const keys: (string | undefined)[] = []
+  const cancelled: string[] = []
   on('ui.notify', ($, e) => {
     notified.push(e.text)
+    keys.push(e.key)
     return { value: { isSent: true, channel: 'iterm2' } }
+  })
+  on('ui.cancelNotify', ($, e) => {
+    cancelled.push(e.key)
+    return { value: { isSent: true } }
   })
   on('audio.play', () => {
     chimes++
@@ -500,6 +507,7 @@ test('a long turn toasts, notifies and chimes, then the summary joins the HUD', 
     value: { isAnswered: true, text: '给 HUD 加提醒与摘要', usage: { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } },
   }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   for (let i = 0; i < 30; i++) await clock.settle()
 
@@ -509,6 +517,7 @@ test('a long turn toasts, notifies and chimes, then the summary joins the HUD', 
   for (let i = 0; i < 30; i++) await clock.settle()
   expect(toasts).toEqual(['✓ 本轮完成，用时 1m30s'])
   expect(notified).toEqual(['✓ 本轮完成，用时 1m30s'])
+  expect(keys).toEqual(['turn-done'])
   expect(chimes).toBe(1)
   // The summary lands, then the debounced refresh draws it.
   await clock.advance(1_000)
@@ -517,6 +526,13 @@ test('a long turn toasts, notifies and chimes, then the summary joins the HUD', 
   const ui = await $.ui.mount({ plugin: 'hud', surface: 'terminal', ...BAND })
   expect(await ui.find({ type: 'Text', text: '✎ 给 HUD 加提醒与摘要' })).toBeDefined()
   await ui.unmount()
+
+  // The person typing again takes the notification back, once.
+  expect(cancelled).toEqual([])
+  await $.prompt.submit({ origin: { kind: 'composer' }, wait: false, text: 'next' })
+  await $.prompt.submit({ origin: { kind: 'composer' }, wait: false, text: 'again' })
+  for (let i = 0; i < 30; i++) await clock.settle()
+  expect(cancelled).toEqual(['turn-done'])
 })
 
 test('context crossing a threshold toasts once', { options: { contextAlerts: '80,90' } }, async ($, on) => {

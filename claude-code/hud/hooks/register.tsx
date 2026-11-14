@@ -68,6 +68,8 @@ const turnLog = atom({ plugin: 'hud', key: 'turnLog' } as const, [] as TurnCost[
 const turnStart = atom({ plugin: 'hud', key: 'turnStart' } as const, null as { usd: number | null; tokens: number | null } | null)
 /** Turns `/hud detail` lists. */
 const TURN_LOG_SIZE = 8
+// The turn-done notification's key: the next one replaces it, and the person's next prompt takes it back.
+const NOTIFY_KEY = 'turn-done'
 // spinner's pet, and whether it stands beside the HUD's rows (below the prompt only).
 const petDock = atom({ plugin: 'spinner', key: 'dock' } as const, null as DockPet | null)
 const isPetDocked = atom({ plugin: 'hud', key: 'dock' } as const, false)
@@ -209,6 +211,8 @@ export const register: Register = (on, options) => {
     }
   })
   let isSummarizing = false
+  // The turn-done notification still out, awaited before it is taken back.
+  let notice: Promise<unknown> | null = null
   // Set in session.start: everything that outlives one dispatch calls the
   // engine through these closures.
   let refresh: () => Promise<void> = async () => {}
@@ -513,6 +517,12 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     if (await read($, isPicking)) await update($, isPicking, () => false)
     if (await sawBridge($, e.origin)) schedule()
+    // The person is back and typing: the last turn's notification has said its piece.
+    if (notice && e.origin.kind === 'composer') {
+      const sent = notice
+      notice = null
+      void sent.then(() => $.ui.cancelNotify(NOTIFY_KEY)).catch(() => {})
+    }
     return next(e)
   })
   on('command.run', async ($, e, next) => {
@@ -650,7 +660,8 @@ export const register: Register = (on, options) => {
     if (config.notifyMs > 0 && e.durationMs >= config.notifyMs && e.reason === 'answer') {
       $.ui.toast(m('turn.done', { d: formatDuration(e.durationMs) }))
       // And by the person's own notification channel, for when they have looked away.
-      void $.ui.notify(m('turn.done', { d: formatDuration(e.durationMs) }), { title: 'Claude Code' }).catch(() => {})
+      // Keyed, so a client holds one at a time: the next long turn's replaces it.
+      notice = $.ui.notify(m('turn.done', { d: formatDuration(e.durationMs) }), { title: 'Claude Code', key: NOTIFY_KEY }).catch(() => {})
       if (config.hasChime) void $.audio.play({ base64: chimeWav(), mime: 'audio/wav' }).catch(() => {})
     }
     const count = await update($, turns, n => n + 1)
