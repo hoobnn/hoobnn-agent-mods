@@ -17,7 +17,7 @@ const STATUS = JSON.stringify({
 
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 test('parses link kinds', async () => {
@@ -33,6 +33,36 @@ test('nodes option picks, orders and renames', async () => {
   const names = (spec: string) => selectNodes(parseStatus(STATUS), parseNodeSpec(spec)).map(n => n.name)
   expect(names('')).toEqual(['dev-box', 'home-router', 'phone', 'vps-west'])
   expect(names('VPS-West=美西, dev-box, nope')).toEqual(['美西', 'dev-box'])
+})
+
+// Two phones whose app reports one HostName; `tailscale status` tells them apart by DNS name.
+const TWINS = JSON.stringify({
+  MagicDNSSuffix: 'tail1.ts.net',
+  Peer: {
+    k1: { HostName: 'surge-ios', DNSName: 'phone-a-surge.tail1.ts.net.', Online: true, CurAddr: '1.2.3.4:5' },
+    k2: { HostName: 'surge-ios', DNSName: 'phone-b-surge.tail1.ts.net.', Online: false },
+    k3: { HostName: 'Mac mini', DNSName: 'mac-mini.tail9.ts.net.', Online: true, CurAddr: '1.2.3.5:5' },
+  },
+})
+
+test('names nodes as tailscale status does', async () => {
+  expect(parseStatus(TWINS).map(n => n.name)).toEqual(['mac-mini.tail9.ts.net', 'phone-a-surge', 'phone-b-surge'])
+  // A HostName still picks, for `nodes` rows written before.
+  expect(selectNodes(parseStatus(TWINS), parseNodeSpec('surge-ios=手机')).map(n => n.id)).toEqual(['k1'])
+})
+
+test('nodes sharing a HostName toast nothing while unchanged', { options: { intervalSeconds: 10 } }, async ($, on) => {
+  const clock = host(on, () => ({ exitCode: 0, stdout: TWINS, stderr: '' }))
+  const toasts: string[] = []
+  on('ui.toast', ($, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  await $.session.start(START)
+  await clock.settle()
+  await clock.advance(10_000)
+  await clock.advance(10_000)
+  expect(toasts).toEqual([])
 })
 
 const SURFACES = ['terminal', 'desktop'] as const

@@ -94,9 +94,10 @@ function startPolling($: EngineInterface, config: Config): (isForced?: boolean) 
     }
 
     if (previous && previous.nodes.length > 0 && !fresh.error) {
-      const was = new Map(previous.nodes.map(n => [n.name, n.isOnline]))
+      // By id: names can repeat (two devices reporting one HostName).
+      const was = new Map(previous.nodes.map(n => [n.id, n.isOnline]))
       for (const node of fresh.nodes) {
-        if (was.has(node.name) && was.get(node.name) !== node.isOnline) {
+        if (was.has(node.id) && was.get(node.id) !== node.isOnline) {
           $.ui.toast(m(node.isOnline ? 'toast.up' : 'toast.down', { name: node.name }))
         }
       }
@@ -267,7 +268,7 @@ function drawRow(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, snap: Snapshot,
     <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
       <Text bold>TS {online}/{snap.nodes.length}</Text>
       {issues.map(node => (
-        <Box key={node.name}>
+        <Box key={node.id}>
           <Text color={node.isOnline ? 'yellow' : 'red'}>{node.isOnline ? '◐' : '○'} </Text>
           <Text dimColor={!node.isOnline}>{node.name} </Text>
           <Text dimColor>{linkText(node)}</Text>

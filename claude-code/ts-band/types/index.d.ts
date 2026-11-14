@@ -1,6 +1,10 @@
 export type Link = 'direct' | 'peer-relay' | 'derp' | 'offline'
 
-export type Node = { name: string; isOnline: boolean; link: Link; via: string }
+/**
+ * `id`: the peer's key in the status, stable and unique. `name`: as `tailscale status`
+ * shows it (the MagicDNS name). `host`: the HostName the device reports, not unique.
+ */
+export type Node = { id: string; name: string; host: string; isOnline: boolean; link: Link; via: string }
 
 export type Snapshot = { nodes: Node[]; checkedAt: number; error: string | null }
 
