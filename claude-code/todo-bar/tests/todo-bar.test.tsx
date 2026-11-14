@@ -12,7 +12,7 @@ const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false,
 
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 // The desktop app draws its own plan card, so the band draws on these and not there.

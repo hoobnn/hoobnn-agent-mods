@@ -10,7 +10,7 @@ const START = { cwd: CWD, surface: 'terminal', isInteractive: true } as const
 const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 const DONE = { answer: 'ok', durationMs: 133_000, isAborted: false, turnId: 't1', reason: 'answer' } as const
 const RULES = { repeatFailures: 3, flipFlops: 2 }

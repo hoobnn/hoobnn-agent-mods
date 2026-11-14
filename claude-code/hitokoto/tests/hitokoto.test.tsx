@@ -7,7 +7,7 @@ const BODY = JSON.stringify({ hitokoto: '人生如逆旅，我亦是行人。', 
 
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 160, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 const START = { cwd: '/tmp', surface: 'terminal', isInteractive: true } as const
@@ -149,6 +149,22 @@ test('prompt mode fetches on each prompt, not on a timer', { options: { refreshM
   await $.prompt.submit({ ...PROMPT, text: 'hi' })
   await clock.settle()
   expect(urls.length).toBe(2)
+})
+
+test('prompt mode skips the fetch while the band is collapsed', { options: { refreshMode: 'prompt' } }, async ($, on) => {
+  const { clock, urls } = host(on, () => ({ status: 200, text: BODY }))
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  await $.session.start(START)
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'hitokoto', surface: 'terminal', ...BAND, props: { ...BAND.props, isCollapsed: true } })
+  await $.prompt.submit({ ...PROMPT, text: 'hi' })
+  await clock.settle()
+  expect(urls.length).toBe(1)
+  await ui.redraw(BAND.props)
+  await $.prompt.submit({ ...PROMPT, text: 'again' })
+  await clock.settle()
+  expect(urls.length).toBe(2)
+  await ui.unmount()
 })
 
 test('session mode fetches once per session', { options: { refreshMode: 'session' } }, async ($, on) => {

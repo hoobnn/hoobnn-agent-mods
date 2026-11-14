@@ -16,6 +16,21 @@ export function isPickerOpen(text: string, cursor = text.length): boolean {
   return /^\/\S*$/.test(before) || /(^|\s)@\S*$/.test(before)
 }
 
+/**
+ * Whether the person has collapsed the band (ctrl+x ctrl+a, `[-]`) on every
+ * surface the mod has drawn on: the band hook notes `e.props.isCollapsed` each
+ * draw, and a timer skips work nobody sees while `isFolded()` holds. One open
+ * surface is enough to keep working; expanding redraws, so a skipped tick
+ * leaves nothing stale on screen.
+ */
+export function createFold(): { note: (surface: string, isCollapsed: boolean) => void; isFolded: () => boolean } {
+  const seen = new Map<string, boolean>()
+  return {
+    note: (surface, isCollapsed) => void seen.set(surface, isCollapsed),
+    isFolded: () => seen.size > 0 && [...seen.values()].every(Boolean),
+  }
+}
+
 export function stackAbove(
   ui: Pick<Elements['terminal'], 'Box'>,
   mine: RenderElement,

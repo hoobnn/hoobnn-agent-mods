@@ -592,7 +592,14 @@ export const register: Register = (on, options) => {
     const shown: Preview | null = await read($, preview)
     const current = await read($, theme)
     const name: ThemeName = isThemeName(current) ? current : 'clawd'
-    const pet = (await read($, isHidden)) || (await read($, hudDock)) ? null : await read($, dock)
+    const docked = (await read($, isHidden)) || (await read($, hudDock)) ? null : await read($, dock)
+    // Collapsed (ctrl+x ctrl+a), nothing of the band is on screen: one still frame, no timer, no tap.
+    // A scene keyed apart while collapsed mounts again, as a still one, and animates again once expanded.
+    const folded = e.props.isCollapsed
+    const still = isStill || folded
+    const keyed = (key: string) => (folded ? `${key}-folded` : key)
+    // Its first frame alone while collapsed: the player's clock then never redraws.
+    const pet = docked && folded ? { ...docked, order: docked.order.slice(0, 1) } : docked
     // Two cells in, and the pet's block on the right.
     const petColumns = pet ? pet.width + 1 + PET_LABEL_W : 0
     const columns = e.props.bodyColumns - 2 - petColumns
@@ -603,26 +610,26 @@ export const register: Register = (on, options) => {
     const live = name === 'audio' && tap !== null
     stageProps.clear()
     const audioStage = async (key: string, props: StageProps) => {
-      const fed: StageProps = live ? { ...props, audio: await feedOf($), feed: !isStill } : props
-      stageProps.set(key, fed)
-      return <Client key={key} module="./stage.tsx" width={columns} props={fed} />
+      const fed: StageProps = live ? { ...props, audio: await feedOf($), feed: !still } : props
+      stageProps.set(keyed(key), fed)
+      return <Client key={keyed(key)} module="./stage.tsx" width={columns} props={fed} />
     }
 
     if (shown && isThemeName(shown.theme)) {
-      const props: StageProps = { theme: shown.theme, columns, act: 'think', still: isStill }
-      scene = shown.theme === 'audio' ? await audioStage(`preview-${shown.id}`, props) : <Client key={`preview-${shown.id}`} module="./stage.tsx" width={columns} props={props} />
+      const props: StageProps = { theme: shown.theme, columns, act: 'think', still }
+      scene = shown.theme === 'audio' ? await audioStage(`preview-${shown.id}`, props) : <Client key={keyed(`preview-${shown.id}`)} module="./stage.tsx" width={columns} props={props} />
     } else if (!(await read($, isHidden)) && !(await read($, isStageOff)) && sceneFits(THEMES[name].rows)) {
       const ended: FinaleState | null = await read($, finale)
       const now: Activity = await read($, activity)
       if (e.props.isWorking) {
-        const props: StageProps = { theme: name, columns, act: now.act, still: isStill }
-        scene = live ? await audioStage('work', props) : <Client key="work" module="./stage.tsx" width={columns} props={props} />
+        const props: StageProps = { theme: name, columns, act: now.act, still }
+        scene = live ? await audioStage('work', props) : <Client key={keyed('work')} module="./stage.tsx" width={columns} props={props} />
       } else if (live && !ended && heard.isAudible) {
         // Between turns the audio theme stays up while something plays.
-        scene = await audioStage('listen', { theme: name, columns, act: 'wait', still: isStill })
+        scene = await audioStage('listen', { theme: name, columns, act: 'wait', still })
       } else if (ended) {
-        const props = { theme: name, columns, act: now.act, finale: ended.kind, label: ended.label, still: isStill }
-        scene = <Client key={`finale-${ended.id}`} module="./stage.tsx" width={columns} props={props} />
+        const props = { theme: name, columns, act: now.act, finale: ended.kind, label: ended.label, still }
+        scene = <Client key={keyed(`finale-${ended.id}`)} module="./stage.tsx" width={columns} props={props} />
       }
     }
     if (!scene && !pet) return next(e)

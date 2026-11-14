@@ -5,7 +5,7 @@ import type { Quote } from '../types'
 import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove } from './kit/band'
+import { createFold, isPickerOpen, stackAbove } from './kit/band'
 import { resolveLanguage } from './kit/lang'
 import { keptRows, migrateStore, persist } from './kit/prefs'
 import type { Prefs } from './kit/prefs'
@@ -99,9 +99,12 @@ async function showLast($: EngineInterface): Promise<void> {
   if (kept?.text && (await read($, quote)) === null) await update($, quote, () => kept)
 }
 
-// A timer's fetch, skipped while the band is hidden: no requests nobody sees.
+// The band collapsed on every surface it draws on (ctrl+x ctrl+a).
+const fold = createFold()
+
+// A timer's fetch, skipped while the band is hidden or collapsed: no requests nobody sees.
 async function whenShown($: EngineInterface, fn: () => Promise<unknown>): Promise<void> {
-  if (!(await read($, isHidden))) await fn()
+  if (!(await read($, isHidden)) && !fold.isFolded()) await fn()
 }
 
 /** Shown or hidden; the `visible` row keeps it. */
@@ -212,6 +215,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    fold.note(e.surface, e.props.isCollapsed)
     const q = await read($, quote)
     if (e.props.hasSurvey || q === null || (await read($, isHidden)) || (await read($, isPicking))) {
       return next(e)

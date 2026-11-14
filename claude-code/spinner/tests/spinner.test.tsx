@@ -18,7 +18,7 @@ const SPINNER = {
 
 const BAND = {
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: true, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 const IDLE = { ...BAND, props: { ...BAND.props, isWorking: false } }
@@ -323,6 +323,25 @@ test('reduced motion draws one still frame', { options: { reducedMotion: true } 
   expect(await drawn(ui, 'work')).toContain('HI 00000')
   await ui.advance(STAGE_MS * 5)
   expect(await drawn(ui, 'work')).toContain('HI 00000')
+  await ui.unmount()
+})
+
+test('a collapsed band holds one still frame, and animates again once expanded', async ($, on) => {
+  const clock = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.command.run({ ...RUN, command: 'spinner', args: 'dino' })
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  const folded = { ...BAND, props: { ...BAND.props, isCollapsed: true } }
+  const ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...folded })
+  const still = await drawn(ui, 'work-folded')
+  expect(still).toContain('HI 00000')
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work-folded')).toBe(still)
+  await ui.redraw(BAND.props)
+  const first = await drawn(ui, 'work')
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work')).not.toBe(first)
   await ui.unmount()
 })
 

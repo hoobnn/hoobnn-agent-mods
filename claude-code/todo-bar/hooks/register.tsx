@@ -9,7 +9,7 @@ import { addTask, bar, countAgent, countCall, elapsed, formatDuration, fromTodos
 import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove } from './kit/band'
+import { createFold, isPickerOpen, stackAbove } from './kit/band'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
 import type { Prefs } from './kit/prefs'
@@ -27,6 +27,8 @@ const isPicking = atom({ plugin: 'todo-bar', key: 'isPicking' } as const, false)
 const agents = atom({ plugin: 'todo-bar', key: 'agents' } as const, [] as Agent[])
 // The clock as the band last read it: moved on while a task runs, so its time keeps up.
 const tick = atom({ plugin: 'todo-bar', key: 'tick' } as const, 0)
+// The band collapsed on every surface it draws on (ctrl+x ctrl+a): the clock's tick waits.
+const fold = createFold()
 
 /** How long a finished list shows its time before the band folds away. */
 export const FINISH_MS = 8000
@@ -112,6 +114,7 @@ export const register: Register = (on, options) => {
     $.clock.every(TICK_MS, async () => {
       const now = await read($, board)
       const isBusy = now && now.doneAt === null && now.items.some(i => i.status === 'in_progress')
+      if (fold.isFolded()) return
       if (isBusy || (await read($, agents)).length > 0) {
         const at = await $.clock.now()
         await update($, tick, () => at)
@@ -228,6 +231,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // The desktop app draws the plan and the running tasks itself, beside the transcript.
     if (e.surface === 'desktop') return next(e)
+    fold.note(e.surface, e.props.isCollapsed)
     const now = await read($, board)
     if (e.props.hasSurvey || now === null || now.isFolded || (await read($, isHidden)) || (await read($, isPicking))) return next(e)
     const ui = $.ui.resolve(e)
