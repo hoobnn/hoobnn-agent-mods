@@ -93,12 +93,6 @@
       "description": "claude-hud's --extra-cmd: a shell command whose output becomes a label (needs CLAUDE_HUD_ALLOW_EXTRA_CMD=1)",
       "default": ""
     },
-    "debug": {
-      "type": "boolean",
-      "title": "Debug tool",
-      "description": "Register mcp__hud__hud_debug, which reports the stdin the mod built, the rendered lines and the last error",
-      "default": false
-    },
     "notifyAfterSeconds": {
       "type": "number",
       "title": "Notify after (s)",

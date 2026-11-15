@@ -10,6 +10,7 @@ import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
 import { createFold, isPickerOpen, stackAbove } from './kit/band'
+import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
 import type { Prefs } from './kit/prefs'
@@ -36,6 +37,12 @@ export const FINISH_MS = 8000
 const SAVED = 'board:'
 const KEEP_SESSIONS = 20
 const TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate'])
+// Calls the model has made and not yet seen answered.
+const calls = createCalls()
+// The main thread's Agent calls whose subagent has not started yet, oldest first.
+const spawning: { callId: string; description: string; type: string }[] = []
+const AGENT_TOOLS = new Set(['Agent', 'Task'])
+const MAX_SPAWNING = 20
 const MARK = { pending: '○', in_progress: '●', completed: '✓' } as const
 /** How often the running task's time is redrawn. */
 const TICK_MS = 30_000
@@ -124,19 +131,24 @@ export const register: Register = (on, options) => {
   })
 
   // A subagent the main thread starts: a row under the running task, which counts it.
-  on('agent.spawn', async ($, e, next) => {
-    const started = await next(e)
-    if (!started.agentId || e.parentAgentId !== undefined || (e as { workflow?: unknown }).workflow !== undefined) return started
-    const id = started.agentId
+  // Heard at SubagentStart, named by the main thread's Agent call it answers: `agent.spawn`
+  // would keep Code Mode off. A start no such call is waiting for (a subagent's own
+  // subagent, a workflow's, one a Code Mode script started) gets no row.
+  on('classic.SubagentStart', async ($, e, next) => {
+    const done = await next(e)
+    const at = spawning.findIndex(s => s.type === e.agent_type)
+    const call = spawning.splice(at === -1 ? 0 : at, 1)[0]
+    if (!call || !e.agent_id) return done
+    const id = e.agent_id
     const now = await $.clock.now()
-    const agent = { id, title: oneLine(e.description) || e.subagentType, type: e.subagentType, startedAt: now, tool: null, calls: 0 }
+    const agent = { id, title: oneLine(call.description) || e.agent_type, type: e.agent_type, startedAt: now, tool: null, calls: 0 }
     await update($, agents, list => [...list.filter(a => a.id !== id), agent])
     const was = await read($, board)
     if (was && was.doneAt === null) {
       const counted = countAgent(was)
       if (counted !== was) await setBoard($, counted)
     }
-    return started
+    return done
   })
 
   // A subagent's row ends with its turn. At the main turn's end, a row whose agent
@@ -155,50 +167,69 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // The main thread's list, once the call has run; a refused or failed call changes nothing.
-  on('tool.call', async ($, e, next) => {
-    // A subagent's call names the tool on its row, as it starts.
-    if (e.agentId !== undefined) {
-      const id = e.agentId
+  // Calls read from the conversation's rows (kit/calls), not `tool.call`, which would keep Code Mode off.
+  // A subagent's call names the tool on its row, as it starts.
+  on('session.append', { door: 'response' }, async ($, e, next) => {
+    const kept = await next(e)
+    for (const call of calls.started(e, 0)) {
+      const id = call.agentId
+      if (id === undefined && AGENT_TOOLS.has(call.tool) && !call.isSynthetic) {
+        spawning.push({ callId: call.id, description: String(call.input.description ?? ''), type: String(call.input.subagent_type ?? 'general-purpose') })
+        spawning.splice(0, Math.max(0, spawning.length - MAX_SPAWNING))
+      }
+      if (id === undefined || PLUMBING.has(call.tool)) continue
       if ((await read($, agents)).some(a => a.id === id)) {
-        await update($, agents, list => list.map(a => (a.id === id ? { ...a, tool: e.tool, calls: a.calls + 1 } : a)))
+        await update($, agents, list => list.map(a => (a.id === id ? { ...a, tool: call.tool, calls: a.calls + 1 } : a)))
       }
-      return next(e)
     }
-    const ran = await next(e)
-    if (ran.deny !== undefined) return ran
-    // Another tool's call counts toward the running task; the count is saved with the board's next change.
-    if (!TOOLS.has(e.tool)) {
-      const was = await read($, board)
-      if (was && was.doneAt === null) {
-        const counted = countCall(was)
-        if (counted !== was) await update($, board, () => counted)
+    return kept
+  })
+
+  // The main thread's list, once the call has run; a refused or failed call changes nothing.
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const kept = await next(e)
+    for (const call of calls.ended(e, 0)) {
+      // An Agent call that failed or was refused starts no subagent: no start may claim it.
+      if (call.isError && AGENT_TOOLS.has(call.tool)) {
+        const at = spawning.findIndex(s => s.callId === call.id)
+        if (at !== -1) spawning.splice(at, 1)
       }
-      return ran
-    }
-    if (ran.isError) return ran
-    const input = e as unknown as Record<string, unknown>
-    const result = (ran.result ?? {}) as Record<string, unknown>
-    const was = await read($, board)
-    const now = await $.clock.now()
-    if (e.tool === 'TodoWrite') {
-      await setBoard($, fromTodos(was, Array.isArray(result.newTodos) ? result.newTodos : input.todos, now))
-    } else if (e.tool === 'TaskCreate') {
-      const task = result.task as { id?: unknown } | undefined
-      if (typeof task?.id !== 'string') return ran
-      const made = { id: task.id, subject: String(input.subject ?? ''), activeForm: typeof input.activeForm === 'string' ? input.activeForm : undefined }
-      await setBoard($, addTask(was, made, now))
-    } else if (result.success !== false && typeof input.taskId === 'string') {
-      const change = {
-        taskId: input.taskId,
-        status: typeof input.status === 'string' ? input.status : undefined,
-        subject: typeof input.subject === 'string' ? input.subject : undefined,
-        activeForm: typeof input.activeForm === 'string' ? input.activeForm : undefined,
+      if (call.agentId !== undefined || call.isDenied || PLUMBING.has(call.tool)) continue
+      // Another tool's call counts toward the running task; the count is saved with the board's next change.
+      if (!TOOLS.has(call.tool)) {
+        const was = await read($, board)
+        if (was && was.doneAt === null) {
+          const counted = countCall(was)
+          if (counted !== was) await update($, board, () => counted)
+        }
+        continue
       }
-      const changed = updateTask(was, change, now)
-      if (changed !== was) await setBoard($, changed)
+      if (call.isError) continue
+      const input = call.input
+      if (call.tool === 'TodoWrite') {
+        await setBoard($, fromTodos(await read($, board), input.todos, await $.clock.now()))
+      } else if (call.tool === 'TaskCreate') {
+        // The new task's id is in what the tool stored, which the session has a tick later.
+        $.clock.after(0, async () => {
+          const task = resultOf(await $.session.messages(), call.id) as { task?: { id?: unknown } } | undefined
+          const id = task?.task?.id
+          if (typeof id !== 'string') return
+          const made = { id, subject: String(input.subject ?? ''), activeForm: typeof input.activeForm === 'string' ? input.activeForm : undefined }
+          await setBoard($, addTask(await read($, board), made, await $.clock.now()))
+        })
+      } else if (typeof input.taskId === 'string') {
+        const change = {
+          taskId: input.taskId,
+          status: typeof input.status === 'string' ? input.status : undefined,
+          subject: typeof input.subject === 'string' ? input.subject : undefined,
+          activeForm: typeof input.activeForm === 'string' ? input.activeForm : undefined,
+        }
+        const was = await read($, board)
+        const changed = updateTask(was, change, await $.clock.now())
+        if (changed !== was) await setBoard($, changed)
+      }
     }
-    return ran
+    return kept
   })
 
   on('command.run', { command: 'todos' }, async ($, e) => {

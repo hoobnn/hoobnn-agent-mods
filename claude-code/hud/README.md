@@ -62,6 +62,7 @@ claude plugin install hud@hoobnn-agent-mods
 - `/hud`：在当前端显示或隐藏 HUD；`/hud off`、`/hud on` 直接设定（输入框底栏的「HUD」按钮也一样）。终端和 Claude Desktop 等应用各自开关：在终端里输入只影响终端，在 Desktop 或经远程控制从手机发出只影响应用；`/hud off all`、`/hud on all` 同时作用于两边。
 - `/hud theme [名字|next|reset]`：切换主题。
 - `/hud detail`：打开或关闭详情面板。Claude 工作时也能用。
+- `/hud debug`：输出诊断信息（mod 构造的 stdin、最近一次渲染的行和错误）。
 
 ## 选项
 
@@ -93,7 +94,6 @@ claude plugin install hud@hoobnn-agent-mods
 | `gitAheadWarn` | 未推送的提交达到这么多个时提醒；0 关闭 | 5 |
 | `showAgents` | 显示 claude-hud 的子代理行（Claude Code 自己已经会列出，默认关） | 关 |
 | `extraCmd` | claude-hud 的 `--extra-cmd`：一条 shell 命令，输出作为一个标签（需要 `CLAUDE_HUD_ALLOW_EXTRA_CMD=1`） | 空 |
-| `debug` | 注册 `mcp__hud__hud_debug` 调试工具 | 关 |
 
 语言跟随 claude-hud 配置文件里的 `language`（`en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`es`、`fr`、`de`、`pt-BR`、`ru`），mod 新加的预警、面板、`/hud` 回复和任务摘要也一起跟随。
 
@@ -148,7 +148,7 @@ Claude Code 的状态栏 stdin 里有这些字段，mod API 没有，所以由 m
 - `hooks/remote.ts`：远程控制的桥接（取自 `sessions/<pid>.json`）和它的标签。
 - `hooks/summary.ts`：任务摘要的回复，整理成一行。
 - `hooks/draw.tsx`：根据渲染钩子解析出的元素绘制各行（输入框上方或下方）和 `/hud detail` 面板。
-- `hooks/live.ts`：模块在两次渲染之间、`$.state` 以外保存的东西（重新加载后还能找回的缓存、横条宽度、调试工具最近一次的结果）和当前主题。
+- `hooks/live.ts`：模块在两次渲染之间、`$.state` 以外保存的东西（重新加载后还能找回的缓存、横条宽度、`/hud debug` 用到的最近一次结果）和当前主题。
 - `hooks/kit/`：`claude-code/kit` 的副本（选项读取、写回 `/config`）；改源文件后运行 `scripts/sync-kit.sh`。
 - `hooks/transcript-feed.ts`：为整个 mod 统一读取 transcript，只读一次、之后增量读取（只读新追加的行，按文件大小判断）。每一行都交给 claude-hud 自己的 `Parser`，也交给一个小读取器，用来补上 `$` 不提供的 stdin 字段：`session_name` 和 `prompt_cache`。
 - `hooks/hud/`：claude-hud 的 `src/`（MIT，见 `LICENSE.claude-hud`），尽量贴近上游。本地改动：
@@ -170,4 +170,4 @@ Claude Code 的状态栏 stdin 里有这些字段，mod API 没有，所以由 m
 
 ### 从上游同步
 
-把新的 `src/` 覆盖到 `hooks/hud/`（不要 `windows-git-worker.ts`），把 `node:*` 的 import 改指向 `../shims/*.js`（`node:fs/promises` 指向 `fs_promises.js`），重新应用上面列出的改动（新出现的硬编码符号也改走 `render/theme.ts`），然后在仓库根目录运行 `scripts/check.sh claude-code/hud`。要和上游对比，把 `mcp__hud__hud_debug` 报告的 stdin 喂给 `node <claude-hud>/dist/index.js`。
+把新的 `src/` 覆盖到 `hooks/hud/`（不要 `windows-git-worker.ts`），把 `node:*` 的 import 改指向 `../shims/*.js`（`node:fs/promises` 指向 `fs_promises.js`），重新应用上面列出的改动（新出现的硬编码符号也改走 `render/theme.ts`），然后在仓库根目录运行 `scripts/check.sh claude-code/hud`。要和上游对比，把 `/hud debug` 输出的 stdin 喂给 `node <claude-hud>/dist/index.js`。

@@ -122,7 +122,6 @@ function host(on: On, stored: Record<string, unknown> | null = {}) {
     registered.push(e.description ?? '')
     return { value: { command: e.name } }
   })
-  on('tool.register', ($, e) => ({ value: { tool: e.name } }))
   on('session.surfaces', () => ({ value: [] }))
   on('session.attach', ($, e) => ({ clientId: e.clientId }))
   return clock
@@ -652,14 +651,14 @@ test('detail pane lists tool time and the spend history', async ($, on) => {
   const today = new Date(Date.parse('2026-10-02T06:01:00Z'))
   const day = (n: number) => addDays(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`, n)
   const clock = host(on, { history: { [day(-1)]: 2, [day(-2)]: 1 } })
-  on('tool.call', () => ({ result: 'ok', text: 'ok' }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [] }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
   for (let i = 0; i < 30; i++) await clock.settle()
-  await $.tool.call({ tool: 'Bash', input: { command: 'ls' }, tool_use_id: 'u1' } as never)
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'ls' } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: 'u1-use' } as never)
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u1', content: 'ok' }] }, door: 'tool-result', origin: { kind: 'tool', tool: 'Bash' }, uuid: 'u1-result' } as never)
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await $.turn.complete(DONE)
   const opened = await $.command.run({
@@ -1063,7 +1062,6 @@ test('on Windows the band finds the home, the transcript and its lines without /
   on('session.version', () => ({ value: { version: '2.1.318', base: '2.1.318', builtAt: '2026-10-01T00:00:00Z' } }))
   on('settings.read', () => ({ value: {} }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
-  on('tool.register', ($, e) => ({ value: { tool: e.name } }))
   on('session.surfaces', () => ({ value: [] }))
   on('ui.render', ($, e) => {
     const { Box } = $.ui.resolve(e)

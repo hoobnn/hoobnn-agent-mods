@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 import { AUDIO_BANDS, AudioMeter, lineSplitter, parseTapLine } from '../hooks/audio'
 import { parseCommand } from '../hooks/command'
@@ -40,27 +41,25 @@ let rows: [string, unknown][] = []
 // What the AskUserQuestion dialog answers (`/spinner theme`); null: dismissed.
 let asked: { question: string; options: string[] } | null = null
 let answer: string | null = null
-let isAsking = false
 
-/** The permission check the engine makes of a call, answered `ask`. */
-async function askFor($: { tool: { check: (input: never) => Promise<unknown> } }, input: unknown): Promise<void> {
-  isAsking = true
-  try {
-    await $.tool.check(input as never)
-  } finally {
-    isAsking = false
-  }
+/** The model calls a tool, as the conversation keeps its `tool_use` row; `agentId` a subagent's. */
+async function use($: Engine, id: string, tool: string, input: Record<string, unknown>, agentId?: string): Promise<void> {
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: tool, input }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use`, ...(agentId ? { agentId } : {}) } as never)
 }
-// The id of the last tool call the host ran, for a check about it.
-let lastCallId = ''
-// How a call the host runs ends: denied, or run with or without an error.
-let ends: 'deny' | 'ok' | 'fail' = 'deny'
+/** The call is answered: run, failed, or refused. */
+async function reply($: Engine, id: string, tool: string, ends: 'ok' | 'fail' | 'deny', agentId?: string): Promise<void> {
+  const content = ends === 'deny' ? "The user doesn't want to proceed with this tool use. The tool use was rejected." : 'out'
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, ...(ends === 'ok' ? {} : { is_error: true }) }] }, door: 'tool-result', origin: { kind: 'tool', tool }, uuid: `${id}-result`, ...(agentId ? { agentId } : {}) } as never)
+}
+/** The engine puts a call to the person: its notification. */
+async function askFor($: Engine, type = 'permission_prompt'): Promise<void> {
+  await $.classic.Notification({ message: 'Claude needs your permission to use Bash', notification_type: type } as never)
+}
 
 function host(on: On, stored: Record<string, unknown> = {}) {
   rows = []
   asked = null
   answer = null
-  ends = 'deny'
   const clock = mock.clock(on, { now: 1_000_000 })
   mock.store(on, stored)
   mock.env(on, { LANG: 'zh_CN.UTF-8' })
@@ -72,20 +71,13 @@ function host(on: On, stored: Record<string, unknown> = {}) {
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: 'ok' }))
-  // The engine's verdict: a check a test raises asks. The check the kit raises for each call
-  // passes, as an ask there, with no person to answer, would refuse the call.
-  on('tool.check', () => ({ decision: isAsking ? 'ask' : 'allow' }))
-  on('tool.call', async ($, e) => {
-    if (e.tool === 'AskUserQuestion') {
-      const q = e.questions[0]!
-      asked = { question: q.question, options: q.options.map(o => o.label) }
-      if (answer === null) return { deny: 'dismissed' }
-      return { result: { questions: e.questions, answers: { [q.question]: answer } }, text: answer }
-    }
-    lastCallId = e.tool_use_id
-    await clock.sleep(1000)
-    if (ends === 'deny') return { deny: 'test' }
-    return ends === 'fail' ? { result: 'out', text: 'out', isError: true } : { result: 'out', text: 'out' }
+  on('classic.Notification', () => ({}))
+  // The dialog `/spinner theme` raises.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e) => {
+    const q = e.questions[0]!
+    asked = { question: q.question, options: q.options.map(o => o.label) }
+    if (answer === null) return { deny: 'dismissed' }
+    return { result: { questions: e.questions, answers: { [q.question]: answer } }, text: answer }
   })
   on('ui.render', ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -351,24 +343,20 @@ test('the companion follows tool calls and permission prompts', async ($, on) =>
   await clock.settle()
   await $.turn.start({ text: 'hi', turnId: 't1' })
 
-  const call = $.tool.call({ tool: 'Bash', command: 'npm test' })
+  await use($, 'c1', 'Bash', { command: 'npm test' })
   await clock.settle()
   let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).toContain('Bash: npm test')
-  await ui.unmount()
-
-  // The check asks; the pet says so only once the ask has stood a moment.
-  await askFor($, { tool: 'Bash', input: { command: 'npm test' }, tool_use_id: lastCallId })
-  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).not.toContain('等你确认')
   await ui.unmount()
-  await clock.advance(600)
+
+  // The engine puts the call to the person.
+  await askFor($)
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).toContain('等你确认一下～')
   await ui.unmount()
 
-  await clock.advance(1000)
-  await call
+  await reply($, 'c1', 'Bash', 'deny')
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).not.toContain('Bash: npm test')
   expect(await said(ui)).not.toContain('等你确认')
@@ -380,18 +368,14 @@ test('tests and commits Claude runs: a word from the pet, xp for good news', asy
   await $.session.start(START)
   await clock.settle()
   await $.turn.start({ text: 'hi', turnId: 't1' })
-  ends = 'ok'
-  const pass = $.tool.call({ tool: 'Bash', command: 'npm test' })
-  await clock.advance(1000)
-  await pass
+  await use($, 'c1', 'Bash', { command: 'npm test' })
+  await reply($, 'c1', 'Bash', 'ok')
   let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).toContain('测试通过啦！')
   expect(await said(ui)).toContain('Lv.1 ♥0')
   await ui.unmount()
-  ends = 'fail'
-  const fail = $.tool.call({ tool: 'Bash', command: 'pytest' })
-  await clock.advance(1000)
-  await fail
+  await use($, 'c2', 'Bash', { command: 'pytest' })
+  await reply($, 'c2', 'Bash', 'fail')
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).toContain('测试没过')
   await ui.unmount()
@@ -399,23 +383,24 @@ test('tests and commits Claude runs: a word from the pet, xp for good news', asy
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).not.toContain('测试没过')
   await ui.unmount()
+  // A refused test ran nothing: no word, no xp.
+  await use($, 'c3', 'Bash', { command: 'npm test' })
+  await reply($, 'c3', 'Bash', 'deny')
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).not.toContain('测试')
+  await ui.unmount()
   // One xp for the tests that passed, none for those that failed.
   expect((await $.command.run({ ...RUN, command: 'spinner', args: '' })).text).toContain('经验 1 ·')
 })
 
-test('an ask the mode settles at once never reaches the pet', async ($, on) => {
+test('only a permission prompt in a turn reaches the pet', async ($, on) => {
   const clock = host(on)
   await $.session.start(START)
   await clock.settle()
+  // Between turns, and a notification of another kind: neither is an ask.
+  await askFor($)
   await $.turn.start({ text: 'hi', turnId: 't1' })
-  const call = $.tool.call({ tool: 'Bash', command: 'npm test' })
-  await clock.settle()
-  // A query (no call id) and a call already over: neither is the person's to answer.
-  await askFor($, { tool: 'Bash', input: { command: 'ls' } })
-  await clock.advance(1000)
-  await call
-  await askFor($, { tool: 'Bash', input: { command: 'npm test' }, tool_use_id: lastCallId })
-  await clock.advance(600)
+  await askFor($, 'idle_prompt')
   const ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).not.toContain('等你确认')
   await ui.unmount()
@@ -506,15 +491,14 @@ test('a subagent\'s permission ask shows too, until its call ends', async ($, on
   await $.session.start(START)
   await clock.settle()
   await $.turn.start({ text: 'hi', turnId: 't1' })
-  const call = $.tool.call({ tool: 'Bash', command: 'rm -rf build', agentId: 'a1' } as never)
-  await clock.settle()
-  await askFor($, { tool: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: lastCallId })
-  await clock.advance(600)
+  await use($, 's1', 'Bash', { command: 'rm -rf build' }, 'a1')
+  await askFor($)
   let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).toContain('等你确认一下～')
+  // A subagent's call is no news for the bubble.
+  expect(await said(ui)).not.toContain('rm -rf build')
   await ui.unmount()
-  await clock.advance(1000)
-  await call
+  await reply($, 's1', 'Bash', 'ok', 'a1')
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
   expect(await said(ui)).not.toContain('等你确认')
   await ui.unmount()

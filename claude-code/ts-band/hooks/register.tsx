@@ -6,6 +6,7 @@ import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
 import { isPickerOpen, stackAbove } from './kit/band'
+import { createCalls } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { keptRows, migrateStore, persist, switchArg } from './kit/prefs'
 import type { Prefs } from './kit/prefs'
@@ -38,6 +39,8 @@ function prefsOf($: EngineInterface): Prefs {
 /** Reads into the snapshot sooner than the timer would, when it is older than this. */
 const PROMPT_REFRESH_MS = 10_000
 /** A shell command that changes this machine's tailnet: `tailscale up`, `…/Tailscale switch`. */
+// Bash calls the model has made and not yet seen answered.
+const calls = createCalls()
 const TAILSCALE_CHANGE = /(?:^|[\s/;&|(])tailscale\s+(?:up|down|set|switch|login|logout)\b/i
 
 /** After failed reads the next waits longer, doubling up to this. */
@@ -208,10 +211,18 @@ export const register: Register = (on, options) => {
   })
 
   // Claude ran `tailscale up`, `down`, `switch`…: the band shows what it did at once.
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const result = await next(e)
-    if (TAILSCALE_CHANGE.test(String(e.command ?? ''))) void refreshNow(true)
-    return result
+  // Read from the conversation's rows, not `tool.call`, which would keep Code Mode off.
+  on('session.append', { door: 'response' }, async ($, e, next) => {
+    const kept = await next(e)
+    calls.started(e, 0)
+    return kept
+  })
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const kept = await next(e)
+    for (const call of calls.ended(e, 0)) {
+      if (call.tool === 'Bash' && !call.isDenied && TAILSCALE_CHANGE.test(String(call.input.command ?? ''))) void refreshNow(true)
+    }
+    return kept
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

@@ -8,14 +8,17 @@ import type { Receipt, Step } from '../types'
 import { readConfig } from './config'
 import { m, setLang } from './i18n'
 import { isPickerOpen, stackAbove } from './kit/band'
+import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
 import type { Prefs } from './kit/prefs'
-import { NO_WATCH, addCall, finish, formatDuration, isEmpty, newReceipt, totals, watchCall } from './ledger'
+import { EDITS, NO_WATCH, addCall, finish, formatDuration, isEmpty, isReadOnlyCommand, newReceipt, totals, watchCall } from './ledger'
 import type { Alert } from './ledger'
 
 const receipt = atom({ plugin: 'receipt', key: 'receipt' } as const, null as Receipt | null)
 const watch = atom({ plugin: 'receipt', key: 'watch' } as const, NO_WATCH)
+// Calls the model has made and not yet seen answered.
+const calls = createCalls()
 // The band shows between turns, for a turn that used a tool.
 const isShown = atom({ plugin: 'receipt', key: 'isShown' } as const, false)
 // Set this session by `/receipt` or session.start; null in a session resumed or
@@ -137,26 +140,48 @@ export const register: Register = (on, options) => {
   })
 
   // Every call of the turn once it has run, its subagents' included; a refused call did nothing.
-  on('tool.call', async ($, e, next) => {
-    const ran = await next(e)
-    if (ran.deny !== undefined) return ran
-    const was = await read($, receipt)
-    if (!was || was.durationMs !== null) return ran
-    const { tool, tool_use_id: _, agentId, ...input } = e as unknown as Record<string, unknown> & { tool: string }
-    const call = { tool, input, result: ran.result, isError: ran.isError === true, isReadOnly: ran.isReadOnly === true }
-    const cwd = await $.session.cwd().catch(() => '')
-    let next_ = addCall(was, call, cwd, agentId === undefined)
-    if (agentId === undefined) {
-      const seen = watchCall(await read($, watch), call, rules, cwd)
-      await update($, watch, () => seen.watch)
-      if (seen.alert) {
-        const text = alertText(seen.alert)
-        next_ = { ...next_, warnings: [...next_.warnings, text] }
-        $.ui.toast(`⚠ ${text}`, { timeoutMs: 8000 })
+  // Read from the conversation's rows (kit/calls), not `tool.call`, which would keep Code Mode off.
+  on('session.append', { door: 'response' }, async ($, e, next) => {
+    const kept = await next(e)
+    calls.started(e, 0)
+    return kept
+  })
+
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const kept = await next(e)
+    const ended = calls.ended(e, 0).filter(call => !call.isDenied && !PLUMBING.has(call.tool))
+    if (ended.length === 0) return kept
+    // What an edit stored (its patch) the session has a tick later; the calls go in in order.
+    $.clock.after(0, async () => {
+      const needs = ended.some(call => EDITS.has(call.tool) && !call.isError)
+      const messages = needs ? await $.session.messages().catch(() => []) : []
+      const cwd = await $.session.cwd().catch(() => '')
+      for (const ran of ended) {
+        const was = await read($, receipt)
+        if (!was || was.durationMs !== null) return
+        const command = ran.input.command
+        const call = {
+          tool: ran.tool,
+          input: ran.input,
+          result: EDITS.has(ran.tool) ? resultOf(messages, ran.id) : ran.text,
+          isError: ran.isError,
+          ...(typeof command === 'string' && isReadOnlyCommand(command) ? { isReadOnly: true } : {}),
+        }
+        const isMain = ran.agentId === undefined
+        let next_ = addCall(was, call, cwd, isMain)
+        if (isMain) {
+          const seen = watchCall(await read($, watch), call, rules, cwd)
+          await update($, watch, () => seen.watch)
+          if (seen.alert) {
+            const text = alertText(seen.alert)
+            next_ = { ...next_, warnings: [...next_.warnings, text] }
+            $.ui.toast(`⚠ ${text}`, { timeoutMs: 8000 })
+          }
+        }
+        await update($, receipt, () => next_)
       }
-    }
-    await update($, receipt, () => next_)
-    return ran
+    })
+    return kept
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -273,7 +298,7 @@ function drawReplay(
         {shown.length === 0 ? <Text dimColor>{m('replay.empty')}</Text> : null}
         {shown.map((line, i) =>
           line.startsWith('@') ? (
-            <Text key={String(i)} dimColor>{`⋯ ${m('replay.line', { n: line.slice(1) })}`}</Text>
+            <Text key={String(i)} dimColor>{line === '@' ? '⋯' : `⋯ ${m('replay.line', { n: line.slice(1) })}`}</Text>
           ) : (
             <Text key={String(i)} color={DIFF_COLOR[line[0] ?? '']} dimColor={!DIFF_COLOR[line[0] ?? '']} wrap="truncate-end">
               {`${line[0] ?? ' '} ${line.slice(1)}`}

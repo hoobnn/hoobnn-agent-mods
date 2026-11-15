@@ -62,6 +62,7 @@ The anime themes' mascot changes face with the state: calm, busy while a tool ru
 - `/hud`: shows or hides the HUD where you are; `/hud off` and `/hud on` set it (so does the HUD button in the prompt footer). The terminal and the apps (Claude Desktop, the phone, VS Code) each have their own switch: typed in the terminal it changes the terminal's, sent from Desktop or from a phone over Remote Control the apps'; `/hud off all` and `/hud on all` set both.
 - `/hud theme [name|next|reset]`: switches the theme.
 - `/hud detail`: opens or closes the detail pane. It works while Claude is busy too.
+- `/hud debug`: prints diagnostics (the stdin the mod built, the last pass's lines and error).
 
 ## Options
 
@@ -93,7 +94,6 @@ Set them in `/config`, or under `pluginConfigs` in `~/.claude/settings.json`:
 | `gitAheadWarn` | Warn at this many unpushed commits; 0 off | 5 |
 | `showAgents` | Show claude-hud's subagent lines (Claude Code already lists running subagents itself, so off by default) | off |
 | `extraCmd` | claude-hud's `--extra-cmd`: a shell command whose output shows as a label (needs `CLAUDE_HUD_ALLOW_EXTRA_CMD=1`) | empty |
-| `debug` | Register the `mcp__hud__hud_debug` debug tool | off |
 
 The language follows `language` in claude-hud's config file (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`, `fr`, `de`, `pt-BR`, `ru`), and what the mod adds (alerts, the detail pane, `/hud`'s replies, the task summary) follows it too.
 
@@ -148,7 +148,7 @@ Claude Code's statusline stdin carries these; the mod API does not, so the mod w
 - `hooks/remote.ts`: Remote Control's bridge (from `sessions/<pid>.json`) and its label.
 - `hooks/summary.ts`: the task summary's reply, cleaned to one line.
 - `hooks/draw.tsx`: the rows (above or below the prompt) and the `/hud detail` pane, over the elements a render hook resolved.
-- `hooks/live.ts`: what the module keeps between passes outside `$.state` (caches a reload finds again, the band's width, the debug tool's last pass) and the theme in use.
+- `hooks/live.ts`: what the module keeps between passes outside `$.state` (caches a reload finds again, the band's width, the last pass `/hud debug` reports) and the theme in use.
 - `hooks/kit/`: copies of `claude-code/kit` (option readers, `/config` writes); edit the source and run `scripts/sync-kit.sh`.
 - `hooks/transcript-feed.ts`: reads the transcript once and incrementally (only appended lines, gated on its size) for the whole mod. claude-hud's own `Parser` gets every line, and so does a small reader for the stdin fields `$` does not answer: `session_name` and `prompt_cache`.
 - `hooks/hud/`: claude-hud's `src/` (MIT, see `LICENSE.claude-hud`), kept close to upstream. Local changes:
@@ -170,4 +170,4 @@ Claude Code's statusline stdin carries these; the mod API does not, so the mod w
 
 ### Updating from upstream
 
-Copy the new `src/` over `hooks/hud/` (minus `windows-git-worker.ts`), re-point `node:*` imports at `../shims/*.js` (`node:fs/promises` at `fs_promises.js`), re-apply the changes listed above (re-route any new hardcoded glyph through `render/theme.ts`), then run `scripts/check.sh claude-code/hud` from the repo root. Compare against upstream by feeding the stdin `mcp__hud__hud_debug` reports to `node <claude-hud>/dist/index.js`.
+Copy the new `src/` over `hooks/hud/` (minus `windows-git-worker.ts`), re-point `node:*` imports at `../shims/*.js` (`node:fs/promises` at `fs_promises.js`), re-apply the changes listed above (re-route any new hardcoded glyph through `render/theme.ts`), then run `scripts/check.sh claude-code/hud` from the repo root. Compare against upstream by feeding the stdin `/hud debug` prints to `node <claude-hud>/dist/index.js`.

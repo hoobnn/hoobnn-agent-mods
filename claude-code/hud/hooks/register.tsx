@@ -23,6 +23,7 @@ import type { StdinData } from './hud/types.js'
 import { FIVE_HOUR_WINDOW_MS, SEVEN_DAY_WINDOW_MS } from './hud/usage-pace.js'
 import { m, summaryPrompt } from './i18n.js'
 import { isPickerOpen } from './kit/band.js'
+import { PLUMBING, createCalls } from './kit/calls.js'
 import { cellWidth, dockFits, drawPet } from './kit/pet.js'
 import { keptRows, migrateStore, persist, switchArg } from './kit/prefs.js'
 import type { Prefs } from './kit/prefs.js'
@@ -64,6 +65,8 @@ const turns = atom({ plugin: 'hud', key: 'turns' } as const, 0)
 const fired = atom({ plugin: 'hud', key: 'fired' } as const, { context: [], fiveHour: [], sevenDay: [] } as Fired)
 const history = atom({ plugin: 'hud', key: 'history' } as const, {} as Record<string, number>)
 const tools = atom({ plugin: 'hud', key: 'tools' } as const, {} as ToolStats)
+// Calls the model has made and not yet seen answered.
+const calls = createCalls()
 const turnLog = atom({ plugin: 'hud', key: 'turnLog' } as const, [] as TurnCost[])
 const turnStart = atom({ plugin: 'hud', key: 'turnStart' } as const, null as { usd: number | null; tokens: number | null } | null)
 /** Turns `/hud detail` lists. */
@@ -423,14 +426,7 @@ export const register: Register = (on, options) => {
     await loadHostFacts(io, config.extraCmd, hostEnv)
     // claude-hud sets its language in each pass; the command's description is read before the first.
     await runWithFacts(async () => setLanguage((await loadConfig()).language))
-    await $.command.register({ name: 'hud', description: m('cmd.description'), argumentHint: '[off|on [all] | detail | theme [name|next|reset]]', immediate: true })
-    if (config.isDebug) {
-      await $.tool.register({
-        name: 'hud_debug',
-        description: 'claude-hud mod diagnostics: the stdin it built, its last error and refresh time.',
-        inputSchema: { type: 'object', properties: {} },
-      })
-    }
+    await $.command.register({ name: 'hud', description: m('cmd.description'), argumentHint: '[off|on [all] | detail | debug | theme [name|next|reset]]', immediate: true })
     // Usage the session already had (a resumed one): alerts now, not after the first measurement.
     const usage = await $.session.usage().catch(() => null)
     if (usage) {
@@ -475,6 +471,12 @@ export const register: Register = (on, options) => {
       return setTheme($, picked, schedule)
     }
     if (verb === 'detail') return { text: m((await toggleDetail($)) ? 'pane.opened' : 'pane.closed') }
+    // Diagnostics: the stdin the mod built, its last pass and error. A command, not a
+    // tool: serving a tool takes a `tool.call` hook, which keeps Code Mode off.
+    if (verb === 'debug') {
+      const report = { lines: live.lastLines, stdin: live.lastStdin, bridgeSessionId: live.bridgeSessionId, sessionFile: live.sessionFile, error: live.lastError, refreshMs: live.refreshMs, columns: live.columns, facts: factsSummary() }
+      return { text: JSON.stringify(report, null, 2) }
+    }
     // Where it was typed: Enter at a terminal's prompt, else an app (the desktop's own
     // session, a phone over Remote Control). `all` takes both.
     const here: Side = e.origin.kind === 'composer' && !isHeadless ? 'terminal' : 'app'
@@ -575,29 +577,31 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('tool.call', { tool: /^mcp__hud__hud_debug$/ }, async () => {
-    const text = JSON.stringify(
-      { lines: live.lastLines, stdin: live.lastStdin, bridgeSessionId: live.bridgeSessionId, sessionFile: live.sessionFile, error: live.lastError, refreshMs: live.refreshMs, columns: live.columns, facts: factsSummary() },
-      null,
-      2,
-    )
+  // Tool time and errors, read from the conversation's rows (kit/calls), not `tool.call`.
+  on('session.append', { door: 'response' }, async ($, e, next) => {
+    const kept = await next(e)
+    if (calls.started(e, Date.now()).length > 0) schedule()
 
-    return { result: text, text }
+    return kept
   })
 
-  on('tool.call', async ($, e, next) => {
-    schedule()
-    const started = Date.now()
-    const ran = await next(e)
-    const ms = Date.now() - started
-    const failed = 'deny' in ran ? ran.deny !== undefined : ran.isError === true
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const kept = await next(e)
+    const ended = calls.ended(e, Date.now()).filter(call => !PLUMBING.has(call.tool))
+    if (ended.length === 0) return kept
     await update($, tools, all => {
-      const was = all[e.tool] ?? { count: 0, totalMs: 0, errors: 0 }
-      return { ...all, [e.tool]: { count: was.count + 1, totalMs: was.totalMs + ms, errors: was.errors + (failed ? 1 : 0) } }
+      const next_ = { ...all }
+      for (const call of ended) {
+        const was = next_[call.tool] ?? { count: 0, totalMs: 0, errors: 0 }
+        // A Code Mode script's calls come once it has run: their time is the script's, not theirs.
+        const ms = call.isSynthetic ? 0 : call.endedAt - call.at
+        next_[call.tool] = { count: was.count + 1, totalMs: was.totalMs + ms, errors: was.errors + (call.isError ? 1 : 0) }
+      }
+      return next_
     })
     schedule()
 
-    return ran
+    return kept
   })
 
   on('turn.step', async function* ($, e, next) {

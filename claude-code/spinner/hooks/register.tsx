@@ -7,6 +7,7 @@ import { readConfig } from './config'
 import type { Choice, Config } from './config'
 import { m, setLang } from './i18n'
 import { isPickerOpen, stackAbove } from './kit/band'
+import { createCalls } from './kit/calls'
 import { drawPet, drawPetLine } from './kit/pet'
 import { resolveLanguage } from './kit/lang'
 import { keptRows, migrateStore, persist } from './kit/prefs'
@@ -63,8 +64,6 @@ const PET_LABEL_W = 24
 const NEWS_MS = 4000
 /** How long a pat's hearts float. */
 const PAT_MS = 2500
-/** How long an `ask` must stand before the pet shows it: the mode settles most at once. */
-const ASK_DELAY_MS = 600
 /** Quiet this long after a turn, the companion dozes off. */
 const SLEEP_MS = 5 * 60_000
 
@@ -330,8 +329,9 @@ export const register: Register = (on, options) => {
   isStill = config.isStill
   // Tool calls running now: a pet stays busy until the last of parallel calls ends.
   const running = new Map<string, string>()
-  // Every call still open, a subagent's too: an ask is shown only while its call is.
-  const open = new Set<string>()
+  // Calls the model has made and not yet seen answered, a subagent's too, read from
+  // the conversation's rows (kit/calls): a `tool.call` hook would keep Code Mode off.
+  const calls = createCalls()
   let sleepTimer: { cancel: () => void } | undefined
 
   on('session.start', async ($, e, next) => {
@@ -362,51 +362,44 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('tool.call', async ($, e, next) => {
-    // A subagent's call is no news for the bubble, but its permission ask is.
-    if (e.agentId) {
-      open.add(e.tool_use_id)
-      try {
-        return await next(e)
-      } finally {
-        open.delete(e.tool_use_id)
-        // Its ask answered: back to what the main thread is doing.
-        if ((await read($, activity)).act === 'ask') await settle($, running)
-      }
-    }
-    open.add(e.tool_use_id)
-    const label = toolLabel(e as unknown as { tool: string } & Record<string, unknown>)
-    running.set(e.tool_use_id, label)
-    await update($, activity, () => (e.tool === 'AskUserQuestion' ? { act: 'ask' as Act } : { act: 'tool' as Act, tool: busyLabel([...running.values()]) }))
+  // A call opens: the main thread's names what the pet is busy with. A Code Mode
+  // script's calls come only once it has run: the script (REPL) is what runs.
+  on('session.append', { door: 'response' }, async ($, e, next) => {
+    const kept = await next(e)
+    const started = calls.started(e, 0).filter(call => call.agentId === undefined && !call.isSynthetic)
+    if (started.length === 0) return kept
+    for (const call of started) running.set(call.id, toolLabel({ ...call.input, tool: call.tool }))
+    const asks = started.some(call => call.tool === 'AskUserQuestion')
+    await update($, activity, () => (asks ? { act: 'ask' as Act } : { act: 'tool' as Act, tool: busyLabel([...running.values()]) }))
     await publishPet($)
-    try {
-      const result = await next(e)
-      const command = (e as unknown as { command?: unknown }).command
-      if (e.tool === 'Bash' && typeof command === 'string' && !('deny' in result && result.deny !== undefined)) {
-        await noteNews($, command, result.isError === true, e.tool_use_id)
-      }
-      return result
-    } finally {
-      open.delete(e.tool_use_id)
-      running.delete(e.tool_use_id)
-      await settle($, running)
-    }
+    return kept
   })
 
-  // A call the engine puts to the person: `ask` from the permission check. The
-  // mode often settles an ask by itself at once, so the pet waits a moment and
-  // asks only if the call is still open.
-  on('tool.check', async ($, e, next) => {
-    const verdict = await next(e)
-    const id = e.tool_use_id
-    if (verdict.decision === 'ask' && id !== undefined && open.has(id)) {
-      $.clock.after(ASK_DELAY_MS, async () => {
-        if (!open.has(id)) return
-        await update($, activity, a => ({ ...a, act: 'ask' as Act }))
-        await publishPet($)
-      })
+  // A call is answered: a word about the tests or commit it ran, and the pet back to
+  // what still runs. An ask is over once a call is answered, a subagent's too.
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    const kept = await next(e)
+    const ended = calls.ended(e, 0)
+    if (ended.length === 0) return kept
+    for (const call of ended) {
+      if (call.agentId !== undefined) continue
+      running.delete(call.id)
+      const command = call.input.command
+      if (call.tool === 'Bash' && typeof command === 'string' && !call.isDenied) await noteNews($, command, call.isError, call.id)
     }
-    return verdict
+    await settle($, running)
+    return kept
+  })
+
+  // The engine puts a call to the person (a permission prompt): the pet asks too.
+  // Heard as a notification, not from `tool.check`, which would keep Code Mode off.
+  on('classic.Notification', async ($, e, next) => {
+    const done = await next(e)
+    if (e.notification_type === 'permission_prompt' && (await read($, isTurn))) {
+      await update($, activity, a => ({ ...a, act: 'ask' as Act }))
+      await publishPet($)
+    }
+    return done
   })
 
   on('turn.complete', async ($, e, next) => {

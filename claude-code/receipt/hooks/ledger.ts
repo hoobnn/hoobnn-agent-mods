@@ -2,7 +2,7 @@
 // rules over the main thread's calls. Pure: register.tsx hands in each call.
 import type { FileChange, Receipt, Step, Watch } from '../types'
 
-/** One call as it ran: the tool, its arguments, what it answered; `isReadOnly` when the tool held it read-only. */
+/** One call as it ran: the tool, its arguments, what it stored (undefined when nothing was); `isReadOnly` for a shell command that changes nothing (`isReadOnlyCommand`). */
 export type Call = { tool: string; input: Record<string, unknown>; result: unknown; isError: boolean; isReadOnly?: boolean }
 
 /** A loop the rules caught: a call failing again and again, or a file edited back and forth. */
@@ -11,7 +11,7 @@ export type Alert = { kind: 'repeat'; label: string; n: number } | { kind: 'flip
 /** The thresholds; 0 turns a rule off. */
 export type Rules = { repeatFailures: number; flipFlops: number }
 
-const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
+export const EDITS: ReadonlySet<string> = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const READS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead'])
 const SHELLS = new Set(['Bash', 'PowerShell'])
 const AGENTS = new Set(['Agent', 'Task'])
@@ -32,6 +32,10 @@ const CHECK = new RegExp(
     ].join('|') +
     ')',
 )
+// Commands that only read, each part of a line (split at `&&`, `||`, `;`, `|`) one of them.
+const READ_ONLY = /^(?:\S+=\S*\s+)*(?:ls|cat|head|tail|less|more|grep|egrep|rg|ag|find|fd|wc|pwd|echo|printf|which|type|file|stat|du|df|tree|date|env|uname|whoami|id|ps|sort|uniq|cut|tr|jq|diff|cmp|sed\s+-n|git\s+(?:status|diff|log|show|branch|blame|rev-parse|ls-files|remote|describe))(?:\s|$)/
+// A redirect into a file (not `2>&1` or `/dev/null`), or a sed/perl edit in place: it writes.
+const WRITES = /(?:^|[^0-9&])>{1,2}\s*(?!&|\/dev\/null)\S|(?:^|[;&|]\s*)(?:sed|perl)\s[^;&|]*\s-p?i\b/
 // Files whose edits nothing runs to check: prose.
 const PROSE = /\.(?:md|mdx|markdown|txt|rst|adoc)$/i
 
@@ -82,11 +86,41 @@ export function labelOf(call: Pick<Call, 'tool' | 'input'>, cwd: string): string
   return clip(file ? `${tool}: ${relative(file, cwd)}` : tool)
 }
 
-/** The lines an edit added and removed: git's own count, else the patch's, else a new file's length. */
+/**
+ * Whether a shell command only reads, by its words: the session no longer says
+ * so (it did on `tool.call`, which keeps Code Mode off), so a command this list
+ * does not know counts as one that changed something.
+ */
+export function isReadOnlyCommand(command: string): boolean {
+  const line = command.trim()
+  if (!line || line.includes('\n') || WRITES.test(line)) return false
+  return line.split(/\s*(?:&&|\|\||;|\|)\s*/).every(part => READ_ONLY.test(part))
+}
+
+/** Lines in a string an edit put in or took out; '' none. */
+const linesIn = (text: string) => (text === '' ? 0 : text.replace(/\n$/, '').split('\n').length)
+
+/** What each replacement in an edit's arguments swapped, old text for new; a Write puts its content in place of nothing. */
+function swapsOf(call: Call): [string, string][] {
+  if (call.tool === 'MultiEdit') {
+    return (Array.isArray(call.input.edits) ? (call.input.edits as Record<string, unknown>[]) : []).map(e => [str(e.old_string), str(e.new_string)])
+  }
+  if (call.tool === 'Write') return [['', str(call.input.content)]]
+  return [[str(call.input.old_string), str(call.input.new_string)]]
+}
+
+/**
+ * The lines an edit added and removed: git's own count, else the patch's, else a new file's length.
+ * Nothing stored (a Code Mode script's edit, a subagent's): from the arguments, the lines each replacement swapped.
+ */
 export function changeOf(call: Call, cwd: string): FileChange | null {
   if (!EDITS.has(call.tool) || call.isError) return null
   const path = str(call.input.file_path) || str(call.input.notebook_path)
   if (!path) return null
+  if (call.result === undefined) {
+    const pairs = swapsOf(call)
+    return { path: relative(path, cwd), added: pairs.reduce((n, p) => n + linesIn(p[1]), 0), removed: pairs.reduce((n, p) => n + linesIn(p[0]), 0), isNew: false }
+  }
   const result = (call.result ?? {}) as Record<string, unknown>
   const isNew = result.type === 'create'
   const git = result.gitDiff as { additions?: unknown; deletions?: unknown } | undefined
@@ -108,7 +142,8 @@ export function changeOf(call: Call, cwd: string): FileChange | null {
 
 /**
  * The edit's diff for `/receipt replay`, from the hunks its result carried
- * (`structuredPatch`), else a new file's content.
+ * (`structuredPatch`), else a new file's content, else (nothing stored) the
+ * replacements its arguments name, with no line numbers.
  */
 export function stepOf(call: Call, change: FileChange): Step {
   const result = (call.result ?? {}) as Record<string, unknown>
@@ -120,6 +155,12 @@ export function stepOf(call: Call, change: FileChange): Step {
   }
   if (lines.length === 0 && change.isNew && str(result.content)) {
     lines.push('@1', ...str(result.content).replace(/\n$/, '').split('\n').map(l => `+${l}`))
+  }
+  if (lines.length === 0 && call.result === undefined) {
+    const split = (text: string) => (text === '' ? [] : text.replace(/\n$/, '').split('\n'))
+    for (const [before, after] of swapsOf(call)) {
+      lines.push('@', ...split(before).map(l => `-${l}`), ...split(after).map(l => `+${l}`))
+    }
   }
   return { ...change, tool: call.tool, lines: lines.slice(0, KEEP_LINES), more: Math.max(0, lines.length - KEEP_LINES) }
 }

@@ -1,6 +1,6 @@
-import type { On } from 'claude-code'
+import type { On, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
-import type { TestBody } from 'claude-code/testing'
+import type { Engine, TestBody } from 'claude-code/testing'
 
 import { addTask, bar, formatDuration, fromTodos, progress, updateTask } from '../hooks/board'
 import { MESSAGES } from '../hooks/i18n'
@@ -26,6 +26,39 @@ let refused = new Set<string>()
 let listed: { id: string; status: string }[] = []
 // The next id TaskCreate hands out.
 let taskId = 0
+// What the transcript stored for each call answered so far, as `$.session.messages()` reads it.
+let kept: SessionMessage[] = []
+let hostClock: { settle: () => Promise<void> } | null = null
+let callId = 0
+
+/** What the tool stores for a call, as Claude Code's own do. */
+function resultFor(tool: string, input: Record<string, unknown>): unknown {
+  if (tool === 'TodoWrite') return { oldTodos: [], newTodos: input.todos }
+  if (tool === 'TaskCreate') return { task: { id: String(++taskId), subject: input.subject } }
+  if (tool === 'TaskUpdate') return { success: true, taskId: input.taskId, updatedFields: ['status'] }
+  return 'ok'
+}
+
+/** The main thread's Agent call, and its subagent starting (`ag-<description>`). */
+async function spawn($: Engine, description: string, type: string): Promise<void> {
+  const id = `u${++callId}`
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: 'Agent', input: { prompt: 'go', description, subagent_type: type } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use` } as never)
+  await $.classic.SubagentStart({ agent_id: `ag-${description}`, agent_type: type } as never)
+  await hostClock?.settle()
+}
+
+/** The model calls a tool and it is answered (or refused), as the conversation keeps the two rows. */
+async function call($: Engine, e: { tool: string; agentId?: string } & Record<string, unknown>): Promise<void> {
+  const { tool, agentId, ...input } = e
+  const id = `u${++callId}`
+  const loop = agentId !== undefined ? { agentId } : {}
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: tool, input }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use`, ...loop } as never)
+  const isRefused = refused.has(tool)
+  const content = isRefused ? `Permission to use ${tool} has been denied.` : 'ok'
+  if (!isRefused) kept.push({ role: 'assistant', text: '', toolUses: [{ tool_use_id: id, tool, input, result: resultFor(tool, input), text: 'ok' }] })
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, ...(isRefused ? { is_error: true } : {}) }] }, door: 'tool-result', origin: { kind: 'tool', tool }, uuid: `${id}-result`, ...loop } as never)
+  await hostClock?.settle()
+}
 
 function host(on: On, stored: Record<string, unknown> = {}) {
   rows = []
@@ -43,21 +76,16 @@ function host(on: On, stored: Record<string, unknown> = {}) {
   on('session.id', () => ({ value: 'sess-1' }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('prompt.submit', ($, e) => ({ text: e.text }))
-  on('tool.call', ($, e) => {
-    if (refused.has(e.tool)) return { deny: 'no' }
-    const input = e as unknown as Record<string, unknown>
-    if (e.tool === 'TodoWrite') return { result: { oldTodos: [], newTodos: input.todos }, text: 'ok' }
-    if (e.tool === 'TaskCreate') return { result: { task: { id: String(++taskId), subject: input.subject } }, text: 'ok' }
-    if (e.tool === 'TaskUpdate') return { result: { success: true, taskId: input.taskId, updatedFields: ['status'] }, text: 'ok' }
-    return { result: 'ok', text: 'ok' }
-  })
-  on('agent.spawn', ($, e) => ({ model: 'haiku', agentId: `ag-${e.description}` }))
+  kept = []
+  on('session.messages', () => ({ value: kept as never }))
+  on('classic.SubagentStart', () => ({}))
   on('agent.list', () => ({ value: listed as never }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   on('ui.render', ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box key="core" />
   })
+  hostClock = clock
   return { clock, store }
 }
 
@@ -97,7 +125,7 @@ test('TodoWrite draws the running task, the bar and the count on every surface',
   await $.session.start(START)
   await clock.settle()
   expect(await band($)).not.toContain('━')
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('读代码', 'completed'), todo('写测试', 'in_progress'), todo('跑构建', 'pending'), todo('发版', 'pending')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('读代码', 'completed'), todo('写测试', 'in_progress'), todo('跑构建', 'pending'), todo('发版', 'pending')] } as never)
   for (const surface of SURFACES) {
     const text = await band($, surface)
     expect(text).toContain('写测试中')
@@ -111,7 +139,7 @@ test('the desktop app draws its own plan card: the band steps aside there', asyn
   const { clock } = host(on)
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('写测试', 'in_progress'), todo('跑构建', 'pending')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('写测试', 'in_progress'), todo('跑构建', 'pending')] } as never)
   expect(await band($, 'terminal')).toContain('写测试中')
   expect(await band($, 'desktop')).not.toContain('写测试中')
 })
@@ -120,12 +148,12 @@ test('TaskCreate and TaskUpdate draw the task list', async ($, on) => {
   const { clock } = host(on)
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TaskCreate', subject: '迁移数据库', description: '...', activeForm: '迁移数据库中' } as never)
-  await $.tool.call({ tool: 'TaskCreate', subject: '更新接口', description: '...' } as never)
+  await call($, { tool: 'TaskCreate', subject: '迁移数据库', description: '...', activeForm: '迁移数据库中' } as never)
+  await call($, { tool: 'TaskCreate', subject: '更新接口', description: '...' } as never)
   expect(await band($)).toContain('0/2   0%')
-  await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'in_progress' } as never)
+  await call($, { tool: 'TaskUpdate', taskId: '1', status: 'in_progress' } as never)
   expect(await band($)).toContain('迁移数据库中')
-  await $.tool.call({ tool: 'TaskUpdate', taskId: '1', status: 'completed' } as never)
+  await call($, { tool: 'TaskUpdate', taskId: '1', status: 'completed' } as never)
   const text = await band($)
   expect(text).toContain('1/2  50%')
   expect(text).toContain('更新接口')
@@ -136,11 +164,11 @@ test('a refused call, a subagent call and another tool change nothing', async ($
   await $.session.start(START)
   await clock.settle()
   refused.add('TodoWrite')
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
   expect(await band($)).not.toContain('━')
   refused.clear()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('子代理的', 'in_progress')], agentId: 'a1' } as never)
-  await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('子代理的', 'in_progress')], agentId: 'a1' } as never)
+  await call($, { tool: 'Bash', command: 'ls' } as never)
   expect(await band($)).not.toContain('━')
 })
 
@@ -148,9 +176,9 @@ test('a finished list shows its time, then folds; a new list comes back', async 
   const { clock } = host(on)
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
   await clock.advance(72_000)
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'completed')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'completed')] } as never)
   const text = await band($)
   expect(text).toContain('全部完成')
   expect(text).toContain('用时 1m 12s')
@@ -158,7 +186,7 @@ test('a finished list shows its time, then folds; a new list comes back', async 
   expect(await band($)).toBe('[]')
   // `/todos` still lists it.
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toBe('任务 2/2\n✓ A  1m 12s\n✓ B')
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('C', 'in_progress')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('C', 'in_progress')] } as never)
   expect(await band($)).toContain('C中')
 })
 
@@ -170,7 +198,7 @@ test('the band steps aside while a picker is open', async ($, on) => {
   })
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
   const edit = ($.prompt as unknown as { edit: (e: object) => Promise<unknown> }).edit
   await edit({ origin: { kind: 'composer' }, text: '', cursor: 0, start: 0, end: 0, inputText: '/to' })
   expect(await band($)).toBe('[]')
@@ -183,7 +211,7 @@ test('/todos off and on write the visible row; /todos lists', async ($, on) => {
   await $.session.start(START)
   await clock.settle()
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toBe(MESSAGES['zh-Hans']['cmd.none'])
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'in_progress')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'in_progress')] } as never)
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toBe('任务 1/2\n✓ A\n● B  0s')
   expect((await $.command.run({ ...RUN, command: 'todos', args: 'off' })).text).toBe('任务进度条已隐藏')
   expect(await band($)).toBe('[]')
@@ -207,18 +235,18 @@ test('the running task shows its time, yellow once slow; /todos counts its tool 
   const { clock } = host(on)
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
   expect(await band($)).not.toContain('"0s"')
-  await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
-  await $.tool.call({ tool: 'Read', file_path: '/tmp/a' } as never)
+  await call($, { tool: 'Bash', command: 'ls' } as never)
+  await call($, { tool: 'Read', file_path: '/tmp/a' } as never)
   // A subagent's call is its own.
-  await $.tool.call({ tool: 'Read', file_path: '/tmp/b', agentId: 'a1' } as never)
+  await call($, { tool: 'Read', file_path: '/tmp/b', agentId: 'a1' } as never)
   await clock.advance(120_000)
   expect(await band($)).toContain('"text":"2m 0s"')
   expect(await band($)).not.toContain('"color":"warning"')
   await clock.advance(200_000)
   expect(await band($)).toContain('"color":"warning"')
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'in_progress')] } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'completed'), todo('B', 'in_progress')] } as never)
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toBe('任务 1/2\n✓ A  5m 20s · 工具调用 2 次\n● B  0s')
 })
 
@@ -228,9 +256,9 @@ test('subagents at work show under the running task, each with its tool and time
   on('ui.view', ($, e) => (viewed.push(e), { value: {} }))
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
-  for (const d of ['查鉴权', '查路由', '查测试', '查文档']) await $.agent.spawn({ prompt: 'go', description: d, subagentType: 'Explore' } as never)
-  await $.tool.call({ tool: 'Grep', pattern: 'x', agentId: 'ag-查鉴权' } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
+  for (const d of ['查鉴权', '查路由', '查测试', '查文档']) await spawn($, d, 'Explore')
+  await call($, { tool: 'Grep', pattern: 'x', agentId: 'ag-查鉴权' } as never)
   await clock.advance(90_000)
   let shown = await band($)
   expect(shown).toContain('"text":"Explore"')
@@ -260,7 +288,19 @@ test('showAgents off keeps the band to the tasks', { options: { showAgents: fals
   const { clock } = host(on)
   await $.session.start(START)
   await clock.settle()
-  await $.tool.call({ tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
-  await $.agent.spawn({ prompt: 'go', description: '查鉴权', subagentType: 'Explore' } as never)
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
+  await spawn($, '查鉴权', 'Explore')
   expect(await band($)).not.toContain('查鉴权')
+})
+
+test('an Agent call that failed leaves nothing for a later start to claim', async ($, on) => {
+  const { clock } = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress')] } as never)
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: 'bad', name: 'Agent', input: { prompt: 'go', description: '坏的', subagent_type: 'Explore' } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: 'bad-use' } as never)
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: 'bad', content: 'Agent type not found', is_error: true }] }, door: 'tool-result', origin: { kind: 'tool', tool: 'Agent' }, uuid: 'bad-result' } as never)
+  await $.classic.SubagentStart({ agent_id: 'ag-nested', agent_type: 'Explore' } as never)
+  await clock.settle()
+  expect(await band($)).not.toContain('坏的')
 })

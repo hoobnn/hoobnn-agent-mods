@@ -22,8 +22,6 @@ export type Config = {
   hasMascot: boolean
   /** claude-hud's `--extra-cmd`. */
   extraCmd: string
-  /** Registers `mcp__hud__hud_debug`. */
-  isDebug: boolean
   /** A turn at least this long toasts when it ends; 0 is off. */
   notifyMs: number
   hasChime: boolean
@@ -58,7 +56,6 @@ export function readConfig(options: PluginOptions): Config {
     theme: findTheme(options.theme) ?? THEMES[0]!,
     hasMascot: flag(options.showMascot, true),
     extraCmd: text(options.extraCmd),
-    isDebug: flag(options.debug, false),
     notifyMs: count(options.notifyAfterSeconds, 0, { min: 0 }) * 1000,
     hasChime: flag(options.notifySound, true),
     contextAlerts: parseThresholds(text(options.contextAlerts)),

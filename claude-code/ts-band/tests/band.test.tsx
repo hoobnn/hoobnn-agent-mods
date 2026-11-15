@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 import { MESSAGES, parseLanguage, resolveLanguage } from '../hooks/i18n'
 import { isPickerOpen } from '../hooks/kit/band'
@@ -99,6 +100,13 @@ const START = { cwd: '/tmp', surface: 'terminal', isInteractive: true } as const
 
 const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 
+/** The model calls Bash and the call is answered, as the conversation keeps the two rows; `denied` the refusal's text. */
+async function bash($: Engine, id: string, command: string, denied?: string) {
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use` } as never)
+  const result = denied ? { type: 'tool_result', tool_use_id: id, content: denied, is_error: true } : { type: 'tool_result', tool_use_id: id, content: 'ok' }
+  await $.session.append({ message: { type: 'user', role: 'user', content: [result] }, door: 'tool-result', origin: { kind: 'tool', tool: 'Bash' }, uuid: `${id}-result` } as never)
+}
+
 test('band shows nodes and online count on every surface', async ($, on) => {
   const clock = host(on, () => ({ exitCode: 0, stdout: STATUS, stderr: '' }))
   await $.session.start(START)
@@ -170,14 +178,17 @@ test('a tailscale command Claude runs refreshes the band at once', async ($, on)
     calls += 1
     return { exitCode: 0, stdout: STATUS, stderr: '' }
   })
-  on('tool.call', () => ({ result: 'ok', text: 'ok' }))
   await $.session.start(START)
   await clock.settle()
   const before = calls
-  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await bash($, 'b1', 'ls')
   await clock.settle()
   expect(calls).toBe(before)
-  await $.tool.call({ tool: 'Bash', command: 'sudo tailscale switch work' })
+  // A refused call ran nothing.
+  await bash($, 'b2', 'tailscale down', 'PreToolUse:Bash hook error: blocked')
+  await clock.settle()
+  expect(calls).toBe(before)
+  await bash($, 'b3', 'sudo tailscale switch work')
   await clock.settle()
   expect(calls).toBe(before + 1)
 })
