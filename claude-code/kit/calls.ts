@@ -4,17 +4,25 @@
  * off, one that reads the rows does not.
  *
  * A call opens with its `tool_use` block (door `response`) and closes with its
- * `tool_result` (door `tool-result`). In Code Mode the model calls `REPL`, and
- * each tool its script calls comes after it as a row pair of its own, with an
- * id that starts `repl_`, once the script has run: no result record, no live
- * start. What a tool stored (`structuredPatch`, `newTodos`...) is not on the
- * row; `$.session.messages()` has it a tick later (`resultOf`).
+ * `tool_result` (door `tool-result`). In Code Mode the model calls `REPL`; in auto
+ * mode its result is at once `(dispatched #N)`, and the model mostly calls `Poll`
+ * to wait for it. Each tool its script calls comes as a row pair of its own, with
+ * an id that starts `repl_`, in one burst when the model is handed the script's
+ * outcome (after Poll's result, or once the harness has waited the script out;
+ * after the turn's `turn.complete`, before the next `turn.start`, when the
+ * script awaited a background subagent), seconds after the call ran: no live
+ * start, no time of its own. A successful one's text is
+ * '' and `$.session.messages()` holds no result for it; a failed one carries the
+ * error's text and `is_error`. A subagent a script starts raises SubagentStart
+ * while the script runs, long before its Agent row, and `$.agent.list()` names
+ * it then. What a tool stored (`structuredPatch`...) is not on the row;
+ * `$.session.messages()` has it a tick later (`resultOf`).
  */
 import type { SessionAppendInput, SessionMessage } from 'claude-code'
 
-/** A call as its `tool_use` block named it. `isSynthetic` for one a Code Mode script made. */
+/** A call as its `tool_use` block named it. `isSynthetic` for one a Code Mode script made: `at` is when its row came, not when it ran. */
 export type CallStart = { id: string; tool: string; input: Record<string, unknown>; agentId?: string; isSynthetic: boolean; at: number }
-/** The same call once answered: what the model read, and whether it failed or was refused. */
+/** The same call once answered: what the model read ('' for a script's call that succeeded), and whether it failed or was refused. */
 export type CallEnd = CallStart & { text: string; isError: boolean; isDenied: boolean; endedAt: number }
 
 /** Code Mode's own tools: the script runner and its event poll. The calls a script makes come as rows of their own. */

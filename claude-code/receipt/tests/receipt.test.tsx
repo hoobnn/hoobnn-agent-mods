@@ -50,6 +50,15 @@ async function call($: Engine, e: unknown): Promise<void> {
   await hostClock?.settle()
 }
 
+/** A Code Mode script's call, as its rows come once the script has run: an id of its own, no text, nothing stored. */
+async function scripted($: Engine, e: unknown): Promise<void> {
+  const { tool, ...input } = e as { tool: string } & Record<string, unknown>
+  const id = `repl_${++callId}`
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: tool, input }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use` } as never)
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: '' }] }, door: 'tool-result', origin: { kind: 'tool', tool }, uuid: `${id}-result` } as never)
+  await hostClock?.settle()
+}
+
 function host(on: On) {
   rows = []
   toasts = []
@@ -153,6 +162,25 @@ test('a turn ends with its receipt above the prompt; the next turn clears it', a
   expect(listed).toContain('  src/new.ts  +3 −0  新建')
   expect(listed).toContain('失败的命令\n  ✗ npm test')
   expect(listed).toContain('⚠ 最后一次改代码之后没有跑过测试、构建或检查。')
+  await $.turn.start({ text: 'again', turnId: 't2' })
+  expect(await band($)).toBe('')
+})
+
+test('a Code Mode script\'s calls that come after its turn ended count on that turn\'s receipt', async ($, on) => {
+  const { clock } = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  await call($, { tool: 'REPL', code: '...' } as never)
+  await $.turn.complete(DONE)
+  expect(await band($)).toBe('')
+  // The script awaited a background subagent: its rows come before the next turn starts.
+  await scripted($, edit('src/a.ts', 'a', 'b'))
+  await scripted($, bash('npm test'))
+  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 1 个文件 +1 −1 · 命令 1')
+  // Another call that late is not the turn's.
+  await call($, bash('ls'))
+  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 1 个文件 +1 −1 · 命令 1')
   await $.turn.start({ text: 'again', turnId: 't2' })
   expect(await band($)).toBe('')
 })

@@ -152,7 +152,17 @@ export type PaneData = {
 /** `/hud detail`: each tool's calls and time, the last turns, subagents, todos, and the spend. */
 export function drawPane(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, data: PaneData): RenderElement {
   const { Box, Text } = ui
-  const stats = Object.entries(data.tools).sort((a, b) => b[1].totalMs - a[1].totalMs)
+  const stats = Object.entries(data.tools).sort((a, b) => b[1].totalMs - a[1].totalMs || b[1].count - a[1].count)
+  const inScripts = stats.reduce((n, [, s]) => n + (s.scripted ?? 0), 0)
+  // A tool's timed calls (time, average), then those a script made (counted alone); a script, the calls it held.
+  const statText = (name: string, s: ToolStats[string]) => {
+    if (name === 'REPL') return m('pane.scripts', { count: s.count, calls: inScripts })
+    const timed = s.count - (s.scripted ?? 0)
+    return [
+      ...(timed > 0 ? [m('pane.toolStats', { count: timed, total: formatDuration(s.totalMs), avg: formatDuration(s.totalMs / timed) })] : []),
+      ...(s.scripted ? [m('pane.inScripts', { count: s.scripted })] : []),
+    ].join(' · ')
+  }
   const agents = data.agents.slice(-8)
   const week = lastDays(data.history, data.today, 7)
   const heading = (text: string) => <Text bold color="cyan">{text}</Text>
@@ -171,9 +181,7 @@ export function drawPane(ui: Pick<Elements['terminal'], 'Box' | 'Text'>, data: P
       {stats.slice(0, 12).map(([name, s]) => (
         <Box key={`t-${name}`} flexDirection="row" columnGap={1}>
           <Text>{name}</Text>
-          <Text dimColor>
-            {m('pane.toolStats', { count: s.count, total: formatDuration(s.totalMs), avg: formatDuration(s.totalMs / s.count) })}
-          </Text>
+          <Text dimColor>{statText(name, s)}</Text>
           {s.errors > 0 ? <Text color="red">{m('pane.failed', { n: s.errors })}</Text> : null}
         </Box>
       ))}

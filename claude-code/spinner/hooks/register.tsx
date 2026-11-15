@@ -332,6 +332,8 @@ export const register: Register = (on, options) => {
   // Calls the model has made and not yet seen answered, a subagent's too, read from
   // the conversation's rows (kit/calls): a `tool.call` hook would keep Code Mode off.
   const calls = createCalls()
+  // The turn's last Code Mode script: a Poll waits on it, so the pet says what it runs.
+  let script: string | undefined
   let sleepTimer: { cancel: () => void } | undefined
 
   on('session.start', async ($, e, next) => {
@@ -354,6 +356,7 @@ export const register: Register = (on, options) => {
     // A session resumed or cleared: no session.start came to pick its theme or read its pet.
     if ((await read($, theme)) === '') await seed($, config)
     running.clear()
+    script = undefined
     sleepTimer?.cancel()
     await update($, activity, () => ({ act: 'think' as Act }))
     await update($, isTurn, () => true)
@@ -363,12 +366,17 @@ export const register: Register = (on, options) => {
   })
 
   // A call opens: the main thread's names what the pet is busy with. A Code Mode
-  // script's calls come only once it has run: the script (REPL) is what runs.
+  // script's calls come only once it has run: the script (REPL) is what runs, and
+  // a Poll waiting on it says so with the script's own description.
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const kept = await next(e)
     const started = calls.started(e, 0).filter(call => call.agentId === undefined && !call.isSynthetic)
     if (started.length === 0) return kept
-    for (const call of started) running.set(call.id, toolLabel({ ...call.input, tool: call.tool }))
+    for (const call of started) {
+      const label = call.tool === 'Poll' && script ? script : toolLabel({ ...call.input, tool: call.tool })
+      if (call.tool === 'REPL') script = label
+      running.set(call.id, label)
+    }
     const asks = started.some(call => call.tool === 'AskUserQuestion')
     await update($, activity, () => (asks ? { act: 'ask' as Act } : { act: 'tool' as Act, tool: busyLabel([...running.values()]) }))
     await publishPet($)

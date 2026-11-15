@@ -131,17 +131,22 @@ export const register: Register = (on, options) => {
   })
 
   // A subagent the main thread starts: a row under the running task, which counts it.
-  // Heard at SubagentStart, named by the main thread's Agent call it answers: `agent.spawn`
-  // would keep Code Mode off. A start no such call is waiting for (a subagent's own
-  // subagent, a workflow's, one a Code Mode script started) gets no row.
+  // Heard at SubagentStart (`agent.spawn` would keep Code Mode off), named by the main
+  // thread's Agent call it answers. A Code Mode script's Agent call comes as a row only
+  // once the script has run, so a start no call is waiting for is named by the engine's
+  // list, where the main loop started it; a subagent's own subagent, a plugin's and a
+  // workflow's (no list names those) get no row.
   on('classic.SubagentStart', async ($, e, next) => {
     const done = await next(e)
+    if (!e.agent_id) return done
+    const id = e.agent_id
     const at = spawning.findIndex(s => s.type === e.agent_type)
     const call = spawning.splice(at === -1 ? 0 : at, 1)[0]
-    if (!call || !e.agent_id) return done
-    const id = e.agent_id
+    const listed = call ? undefined : ((await $.agent.list().catch(() => null)) ?? []).find(a => a.id === id)
+    const description = call?.description ?? (listed && listed.parentId === undefined && listed.spawnedBy === undefined ? listed.description : undefined)
+    if (description === undefined) return done
     const now = await $.clock.now()
-    const agent = { id, title: oneLine(call.description) || e.agent_type, type: e.agent_type, startedAt: now, tool: null, calls: 0 }
+    const agent = { id, title: oneLine(description) || e.agent_type, type: e.agent_type, startedAt: now, tool: null, calls: 0 }
     await update($, agents, list => [...list.filter(a => a.id !== id), agent])
     const was = await read($, board)
     if (was && was.doneAt === null) {
@@ -263,15 +268,20 @@ export const register: Register = (on, options) => {
     // The desktop app draws the plan and the running tasks itself, beside the transcript.
     if (e.surface === 'desktop') return next(e)
     fold.note(e.surface, e.props.isCollapsed)
+    if (e.props.hasSurvey || (await read($, isHidden)) || (await read($, isPicking))) return next(e)
     const now = await read($, board)
-    if (e.props.hasSurvey || now === null || now.isFolded || (await read($, isHidden)) || (await read($, isPicking))) return next(e)
+    const running = config.hasAgents ? await read($, agents) : []
+    // No list to show (none was written, as in Code Mode, or it folded away): the subagents at work alone.
+    const isListed = now !== null && !now.isFolded
+    if (!isListed && running.length === 0) return next(e)
     const ui = $.ui.resolve(e)
     // Two cells in, as kit/band indents the band.
     await read($, tick)
-    const running = config.hasAgents ? await read($, agents) : []
     // A press on a subagent's type shows its transcript, as picking it from the tasks list does.
     const view = (agentId: string) => void $.ui.view({ agentId })
-    return stackAbove(ui, drawBoard(ui, now, running, e.props.bodyColumns - 2, config, await $.clock.now(), view), await next(e), e.surface)
+    const at = await $.clock.now()
+    const drawn = isListed ? drawBoard(ui, now, running, e.props.bodyColumns - 2, config, at, view) : <ui.Box flexDirection="column">{drawAgents(ui, running, at, view, false)}</ui.Box>
+    return stackAbove(ui, drawn, await next(e), e.surface)
   })
 }
 
@@ -331,37 +341,7 @@ function drawBoard(
           <Text>{count}</Text>
         </Box>
       </Box>
-      {running.slice(0, running.length > AGENT_ROWS ? AGENT_ROWS - 1 : AGENT_ROWS).map(a => {
-        const ran = at - a.startedAt
-        return (
-          <Box key={a.id} flexDirection="row" columnGap={1} paddingLeft={2}>
-            <Text color="merged">↳</Text>
-            <Box flexShrink={0}>
-              <Button key={`view-${a.id}`} plain onPress={() => view(a.id)}>
-                <Text color="merged">{a.type}</Text>
-              </Button>
-            </Box>
-            <Box flexGrow={1} flexShrink={1}>
-              <Text wrap="truncate-end">{a.title}</Text>
-            </Box>
-            {a.tool ? (
-              <Box flexShrink={0}>
-                <Text dimColor>{a.tool}</Text>
-              </Box>
-            ) : null}
-            {ran >= 60_000 ? (
-              <Box flexShrink={0}>
-                <Text dimColor>{formatDuration(ran)}</Text>
-              </Box>
-            ) : null}
-          </Box>
-        )
-      })}
-      {running.length > AGENT_ROWS ? (
-        <Box paddingLeft={2}>
-          <Text dimColor>{`↳ ${m('band.moreAgents', { n: running.length - (AGENT_ROWS - 1) })}`}</Text>
-        </Box>
-      ) : null}
+      {drawAgents(ui, running, at, view, true)}
       {config.hasNext && next.length > 0 ? (
         <Box paddingLeft={2}>
           <Text dimColor wrap="truncate-end">{m('band.next') + next.slice(0, 2).map(i => i.title).join(' · ')}</Text>
@@ -369,4 +349,51 @@ function drawBoard(
       ) : null}
     </Box>
   )
+}
+
+/** The subagents at work, a row each, the rest counted on one more: under the running task (`isUnder`), or alone. */
+function drawAgents(
+  ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>,
+  running: Agent[],
+  at: number,
+  view: (agentId: string) => void,
+  isUnder: boolean,
+): RenderElement[] {
+  const { Box, Button, Text } = ui
+  const indent = isUnder ? 2 : 0
+  const mark = isUnder ? '↳' : MARK.in_progress
+  const rows: RenderElement[] = running.slice(0, running.length > AGENT_ROWS ? AGENT_ROWS - 1 : AGENT_ROWS).map(a => {
+    const ran = at - a.startedAt
+    return (
+      <Box key={a.id} flexDirection="row" columnGap={1} paddingLeft={indent}>
+        <Text color="merged">{mark}</Text>
+        <Box flexShrink={0}>
+          <Button key={`view-${a.id}`} plain onPress={() => view(a.id)}>
+            <Text color="merged">{a.type}</Text>
+          </Button>
+        </Box>
+        <Box flexGrow={1} flexShrink={1}>
+          <Text wrap="truncate-end">{a.title}</Text>
+        </Box>
+        {a.tool ? (
+          <Box flexShrink={0}>
+            <Text dimColor>{a.tool}</Text>
+          </Box>
+        ) : null}
+        {ran >= 60_000 ? (
+          <Box flexShrink={0}>
+            <Text dimColor>{formatDuration(ran)}</Text>
+          </Box>
+        ) : null}
+      </Box>
+    )
+  })
+  if (running.length > AGENT_ROWS) {
+    rows.push(
+      <Box key="more-agents" paddingLeft={indent}>
+        <Text dimColor>{`${mark} ${m('band.moreAgents', { n: running.length - (AGENT_ROWS - 1) })}`}</Text>
+      </Box>,
+    )
+  }
+  return rows
 }

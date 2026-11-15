@@ -25,7 +25,9 @@ export function toolLabel(e: { tool: string } & Record<string, unknown>): string
   if (path) return clip(`${e.tool}: ${path.split('/').pop()}`)
   if (typeof e.pattern === 'string') return clip(`${e.tool}: ${e.pattern}`)
   // A subagent: what it was sent to do.
-  if (typeof e.description === 'string' && e.description.trim()) return clip(`${e.tool}: ${e.description.trim()}`)
+  if (typeof e.description === 'string' && e.description.trim()) return clip(`${e.tool === 'REPL' ? m('pet.script') : e.tool}: ${e.description.trim()}`)
+  // A Code Mode script with no description of its own.
+  if (e.tool === 'REPL') return m('pet.script')
   return clip(e.tool.replace(/^mcp__[^_]+__/, ''))
 }
 

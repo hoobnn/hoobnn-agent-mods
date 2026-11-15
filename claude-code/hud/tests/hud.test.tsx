@@ -659,6 +659,11 @@ test('detail pane lists tool time and the spend history', async ($, on) => {
   for (let i = 0; i < 30; i++) await clock.settle()
   await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'ls' } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: 'u1-use' } as never)
   await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u1', content: 'ok' }] }, door: 'tool-result', origin: { kind: 'tool', tool: 'Bash' }, uuid: 'u1-result' } as never)
+  // A Code Mode script, the Poll waiting on it, and its calls once it has run: counted, not timed.
+  for (const [id, name] of [['s1', 'REPL'], ['p1', 'Poll'], ['repl_1', 'Bash'], ['repl_2', 'Grep']] as const) {
+    await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name, input: {} }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use` } as never)
+    await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: '' }] }, door: 'tool-result', origin: { kind: 'tool', tool: name }, uuid: `${id}-result` } as never)
+  }
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await $.turn.complete(DONE)
   const opened = await $.command.run({
@@ -678,6 +683,10 @@ test('detail pane lists tool time and the spend history', async ($, on) => {
     })
     expect(await pane.find({ type: 'Text', text: 'Bash' })).toBeDefined()
     const shown = (await pane.findAll({ type: 'Text' })).map(t => t.text).join('')
+    expect(shown).toContain('REPL×1 内含调用 2 个')
+    expect(/Bash×1 共 \S+ 均 \S+ · 脚本内 ×1/.test(shown)).toBe(true)
+    expect(shown).toContain('Grep脚本内 ×1')
+    expect(shown).not.toContain('Poll')
     expect(/连续 2 天/.test(shown)).toBe(true)
     expect(shown).toContain('最近几轮')
     expect(/#1 · .* · 上下文 \+0/.test(shown)).toBe(true)

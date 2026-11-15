@@ -33,6 +33,7 @@ export type Key =
   | 'pet.testPass'
   | 'pet.testFail'
   | 'pet.commit'
+  | 'pet.script'
   | 'cmd.pat'
   | 'cmd.petStats'
   | 'cmd.companionOff'
@@ -70,6 +71,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'Tests passed!',
     'pet.testFail': 'Tests failed… we’ll fix it',
     'pet.commit': 'Committed!',
+    'pet.script': 'Running a script',
     'cmd.pat': 'You patted {theme} (♥{love})',
     'cmd.petStats': '{theme} · Lv.{level} · {xp} xp · ♥{love}',
     'cmd.companionOff': 'Companion between turns hidden',
@@ -106,6 +108,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': '测试通过啦！',
     'pet.testFail': '测试没过…一起修吧',
     'pet.commit': '提交好啦！',
+    'pet.script': '运行脚本',
     'cmd.pat': '你摸了摸 {theme}（♥{love}）',
     'cmd.petStats': '{theme} · Lv.{level} · 经验 {xp} · ♥{love}',
     'cmd.companionOff': '空闲时的宠物已隐藏',
@@ -142,6 +145,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': '測試通過了！',
     'pet.testFail': '測試沒過…一起修吧',
     'pet.commit': '提交好了！',
+    'pet.script': '執行腳本',
     'cmd.pat': '你摸了摸 {theme}（♥{love}）',
     'cmd.petStats': '{theme} · Lv.{level} · 經驗 {xp} · ♥{love}',
     'cmd.companionOff': '閒置時的寵物已隱藏',
@@ -178,6 +182,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'テスト通った！',
     'pet.testFail': 'テスト失敗…直そう',
     'pet.commit': 'コミットした！',
+    'pet.script': 'スクリプト実行中',
     'cmd.pat': '{theme} をなでた（♥{love}）',
     'cmd.petStats': '{theme} · Lv.{level} · 経験値 {xp} · ♥{love}',
     'cmd.companionOff': '待機中のペットを非表示にしました',
@@ -214,6 +219,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': '테스트 통과!',
     'pet.testFail': '테스트 실패… 같이 고쳐요',
     'pet.commit': '커밋 완료!',
+    'pet.script': '스크립트 실행 중',
     'cmd.pat': '{theme}을(를) 쓰다듬었어요 (♥{love})',
     'cmd.petStats': '{theme} · Lv.{level} · 경험치 {xp} · ♥{love}',
     'cmd.companionOff': '대기 중 펫을 숨겼습니다',
@@ -250,6 +256,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': '¡Pasan las pruebas!',
     'pet.testFail': 'Fallan las pruebas… lo arreglamos',
     'pet.commit': '¡Commit hecho!',
+    'pet.script': 'Ejecutando un script',
     'cmd.pat': 'Acariciaste a {theme} (♥{love})',
     'cmd.petStats': '{theme} · Nv.{level} · {xp} xp · ♥{love}',
     'cmd.companionOff': 'Mascota entre turnos oculta',
@@ -286,6 +293,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'Tests réussis\u00a0!',
     'pet.testFail': 'Tests en échec… on répare',
     'pet.commit': 'Commit fait\u00a0!',
+    'pet.script': 'Script en cours',
     'cmd.pat': 'Tu as caressé {theme} (♥{love})',
     'cmd.petStats': '{theme} · niv.\u00a0{level} · {xp}\u00a0xp · ♥{love}',
     'cmd.companionOff': 'Compagnon entre les tours masqué',
@@ -322,6 +330,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'Tests bestanden!',
     'pet.testFail': 'Tests rot… wir reparieren das',
     'pet.commit': 'Committet!',
+    'pet.script': 'Skript läuft',
     'cmd.pat': 'Du hast {theme} gestreichelt (♥{love})',
     'cmd.petStats': '{theme} · Lv.{level} · {xp} EP · ♥{love}',
     'cmd.companionOff': 'Begleiter zwischen den Runden ausgeblendet',
@@ -358,6 +367,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'Testes passaram!',
     'pet.testFail': 'Testes falharam… vamos consertar',
     'pet.commit': 'Commit feito!',
+    'pet.script': 'Rodando um script',
     'cmd.pat': 'Você fez carinho em {theme} (♥{love})',
     'cmd.petStats': '{theme} · Nv.{level} · {xp} xp · ♥{love}',
     'cmd.companionOff': 'Mascote entre turnos oculto',
@@ -394,6 +404,7 @@ export const MESSAGES: Record<Lang, Record<Key, string>> = {
     'pet.testPass': 'Тесты прошли!',
     'pet.testFail': 'Тесты упали… починим',
     'pet.commit': 'Закоммичено!',
+    'pet.script': 'Выполняю скрипт',
     'cmd.pat': 'Ты погладил {theme} (♥{love})',
     'cmd.petStats': '{theme} · ур.{level} · {xp} оп. · ♥{love}',
     'cmd.companionOff': 'Питомец между ходами скрыт',

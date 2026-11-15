@@ -23,7 +23,7 @@ let rows: [string, unknown][] = []
 // Calls the host refuses, by tool name.
 let refused = new Set<string>()
 // The agents the engine lists as running.
-let listed: { id: string; status: string }[] = []
+let listed: { id: string; status: string; description?: string; type?: string; parentId?: string }[] = []
 // The next id TaskCreate hands out.
 let taskId = 0
 // What the transcript stored for each call answered so far, as `$.session.messages()` reads it.
@@ -282,6 +282,35 @@ test('subagents at work show under the running task, each with its tool and time
   expect(shown).toContain('查路由')
   expect(shown).not.toContain('查文档')
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toContain('● A  1m 30s · 子代理 4 个')
+})
+
+test('a subagent a Code Mode script starts gets its row from the engine\'s list', async ($, on) => {
+  const { clock } = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  // Code Mode offers no task list: the band shows the subagents at work alone.
+  expect(await band($)).toBe('[]')
+  // The script runs: its subagents start before any Agent row is kept.
+  listed = [
+    { id: 'ag-script', status: 'running', description: '脚本里的调研', type: 'Explore' },
+    { id: 'ag-inner', status: 'running', description: '子代理的子代理', type: 'Explore', parentId: 'ag-script' },
+  ]
+  await $.classic.SubagentStart({ agent_id: 'ag-script', agent_type: 'Explore' } as never)
+  await $.classic.SubagentStart({ agent_id: 'ag-inner', agent_type: 'Explore' } as never)
+  await $.classic.SubagentStart({ agent_id: 'ag-workflow', agent_type: 'Explore' } as never)
+  await clock.settle()
+  let shown = await band($)
+  expect(shown).toContain('脚本里的调研')
+  expect(shown).not.toContain('子代理的子代理')
+  // Its Agent call comes once the script has run: no second row, nothing left to claim.
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id: 'repl_a', name: 'Agent', input: { prompt: 'go', description: '脚本里的调研', subagent_type: 'Explore' } }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: 'repl_a-use' } as never)
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: 'repl_a', content: '' }] }, door: 'tool-result', origin: { kind: 'tool', tool: 'Agent' }, uuid: 'repl_a-result' } as never)
+  await clock.settle()
+  shown = await band($)
+  expect(shown.match(/"text":"脚本里的调研"/g)?.length).toBe(1)
+  // Its own turn's end takes its row, and the band with it.
+  await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 'x', reason: 'answer', agentId: 'ag-script' } as never)
+  expect(await band($)).toBe('[]')
 })
 
 test('showAgents off keeps the band to the tasks', { options: { showAgents: false } }, async ($, on) => {

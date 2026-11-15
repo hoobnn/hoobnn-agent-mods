@@ -587,15 +587,22 @@ export const register: Register = (on, options) => {
 
   on('session.append', { door: 'tool-result' }, async ($, e, next) => {
     const kept = await next(e)
-    const ended = calls.ended(e, Date.now()).filter(call => !PLUMBING.has(call.tool))
+    // A Code Mode script (REPL) is counted, the Poll waiting on it is not.
+    const ended = calls.ended(e, Date.now()).filter(call => call.tool === 'REPL' || !PLUMBING.has(call.tool))
     if (ended.length === 0) return kept
     await update($, tools, all => {
       const next_ = { ...all }
       for (const call of ended) {
         const was = next_[call.tool] ?? { count: 0, totalMs: 0, errors: 0 }
-        // A Code Mode script's calls come once it has run: their time is the script's, not theirs.
-        const ms = call.isSynthetic ? 0 : call.endedAt - call.at
-        next_[call.tool] = { count: was.count + 1, totalMs: was.totalMs + ms, errors: was.errors + (call.isError ? 1 : 0) }
+        // A script's own time is not known: it is dispatched at once and read later. Its calls
+        // come once it has run, seconds late: counted as the script's, with no time of their own.
+        const isUntimed = call.isSynthetic || call.tool === 'REPL'
+        next_[call.tool] = {
+          count: was.count + 1,
+          totalMs: was.totalMs + (isUntimed ? 0 : call.endedAt - call.at),
+          errors: was.errors + (call.isError ? 1 : 0),
+          ...(call.isSynthetic || was.scripted ? { scripted: (was.scripted ?? 0) + (call.isSynthetic ? 1 : 0) } : {}),
+        }
       }
       return next_
     })

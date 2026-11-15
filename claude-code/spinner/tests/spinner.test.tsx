@@ -363,6 +363,49 @@ test('the companion follows tool calls and permission prompts', async ($, on) =>
   await ui.unmount()
 })
 
+test('in Code Mode a Poll waiting on a script says what the script runs', async ($, on) => {
+  const clock = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+
+  // The script is dispatched at once, then the model waits on it.
+  await use($, 's1', 'REPL', { code: 'await $`ls`', description: '跑测试' })
+  await reply($, 's1', 'REPL', 'ok')
+  await use($, 'p1', 'Poll', {})
+  await clock.settle()
+  let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('运行脚本: 跑测试')
+  expect(await said(ui)).not.toContain('Poll')
+  await ui.unmount()
+
+  // Its calls come once it has run: they name nothing the pet is busy with.
+  await reply($, 'p1', 'Poll', 'ok')
+  await use($, 'repl_1', 'Bash', { command: 'ls' })
+  await reply($, 'repl_1', 'Bash', 'ok')
+  await clock.settle()
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).not.toContain('Bash: ls')
+  expect(await said(ui)).not.toContain('跑测试')
+  await ui.unmount()
+
+  // A new turn's Poll waits on no script of this one; a script with no description is one all the same.
+  await $.turn.complete(DONE)
+  await $.turn.start({ text: 'again', turnId: 't2' })
+  await use($, 'p2', 'Poll', {})
+  await clock.settle()
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('Poll')
+  await ui.unmount()
+  await reply($, 'p2', 'Poll', 'ok')
+  await use($, 's3', 'REPL', { code: 'await $`ls`' })
+  await clock.settle()
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('运行脚本')
+  expect(await said(ui)).not.toContain('REPL')
+  await ui.unmount()
+})
+
 test('tests and commits Claude runs: a word from the pet, xp for good news', async ($, on) => {
   const clock = host(on)
   await $.session.start(START)

@@ -53,8 +53,12 @@ export type Fired = {
   scoped?: Record<string, number[]>
 }
 
-/** Each tool's calls this session: how many, their total time, how many failed. */
-export type ToolStats = Record<string, { count: number; totalMs: number; errors: number }>
+/**
+ * Each tool's calls this session: how many, their total time, how many failed, and how
+ * many of them a Code Mode script made (`scripted`, no time counted; absent before 0.19).
+ * `REPL` counts the scripts themselves, with no time.
+ */
+export type ToolStats = Record<string, { count: number; totalMs: number; errors: number; scripted?: number }>
 
 /** One finished main-thread turn: how long, what it cost, how far the context grew (null: unknown). */
 export type TurnCost = { n: number; durationMs: number; usd: number | null; tokens: number | null }

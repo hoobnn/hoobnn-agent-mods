@@ -40,6 +40,8 @@ type Key =
   | 'pane.tools'
   | 'pane.noTools'
   | 'pane.toolStats'
+  | 'pane.scripts'
+  | 'pane.inScripts'
   | 'pane.failed'
   | 'pane.agents'
   | 'pane.none'
@@ -100,6 +102,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Time by tool',
     'pane.noTools': 'No tool calls in this session yet',
     'pane.toolStats': '×{count} · {total} total · {avg} avg',
+    'pane.scripts': '×{count} · holding {calls} calls',
+    'pane.inScripts': 'in scripts ×{count}',
     'pane.failed': '{n} failed',
     'pane.agents': 'Subagents',
     'pane.none': 'None',
@@ -155,6 +159,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': '工具耗时',
     'pane.noTools': '本会话还没有工具调用',
     'pane.toolStats': '×{count} 共 {total} 均 {avg}',
+    'pane.scripts': '×{count} 内含调用 {calls} 个',
+    'pane.inScripts': '脚本内 ×{count}',
     'pane.failed': '失败 {n}',
     'pane.agents': '子代理',
     'pane.none': '无',
@@ -210,6 +216,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': '工具耗時',
     'pane.noTools': '本工作階段尚無工具呼叫',
     'pane.toolStats': '×{count} 共 {total} 平均 {avg}',
+    'pane.scripts': '×{count} 內含呼叫 {calls} 個',
+    'pane.inScripts': '腳本內 ×{count}',
     'pane.failed': '失敗 {n}',
     'pane.agents': '子代理程式',
     'pane.none': '無',
@@ -265,6 +273,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'ツール別の所要時間',
     'pane.noTools': 'このセッションではまだツールが呼び出されていません',
     'pane.toolStats': '×{count} 合計 {total} 平均 {avg}',
+    'pane.scripts': '×{count} 内部の呼び出し {calls} 件',
+    'pane.inScripts': 'スクリプト内 ×{count}',
     'pane.failed': '失敗 {n}',
     'pane.agents': 'サブエージェント',
     'pane.none': 'なし',
@@ -320,6 +330,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': '도구별 소요 시간',
     'pane.noTools': '이 세션에서는 아직 도구 호출이 없습니다',
     'pane.toolStats': '×{count} · 합계 {total} · 평균 {avg}',
+    'pane.scripts': '×{count} · 내부 호출 {calls}개',
+    'pane.inScripts': '스크립트 안 ×{count}',
     'pane.failed': '실패 {n}',
     'pane.agents': '하위 에이전트',
     'pane.none': '없음',
@@ -375,6 +387,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Tiempo por herramienta',
     'pane.noTools': 'Todavía no hay llamadas a herramientas en esta sesión',
     'pane.toolStats': '×{count} · total {total} · promedio {avg}',
+    'pane.scripts': '×{count} · con {calls} llamadas',
+    'pane.inScripts': 'en scripts ×{count}',
     'pane.failed': { one: '{n} error', other: '{n} errores' },
     'pane.agents': 'Subagentes',
     'pane.none': 'Ninguno',
@@ -430,6 +444,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Temps par outil',
     'pane.noTools': 'Aucun appel d’outil dans cette session pour l’instant',
     'pane.toolStats': '×{count} · total {total} · moyenne {avg}',
+    'pane.scripts': '×{count} · {calls} appels inclus',
+    'pane.inScripts': 'dans des scripts ×{count}',
     'pane.failed': { one: '{n} échec', other: '{n} échecs' },
     'pane.agents': 'Sous-agents',
     'pane.none': 'Aucun',
@@ -485,6 +501,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Zeit pro Tool',
     'pane.noTools': 'Noch keine Tool-Aufrufe in dieser Sitzung',
     'pane.toolStats': '×{count} · gesamt {total} · Ø {avg}',
+    'pane.scripts': '×{count} · mit {calls} Aufrufen',
+    'pane.inScripts': 'in Skripten ×{count}',
     'pane.failed': '{n} fehlgeschlagen',
     'pane.agents': 'Subagenten',
     'pane.none': 'Keine',
@@ -540,6 +558,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Tempo por ferramenta',
     'pane.noTools': 'Nenhuma chamada de ferramenta nesta sessão ainda',
     'pane.toolStats': '×{count} · total {total} · média {avg}',
+    'pane.scripts': '×{count} · com {calls} chamadas',
+    'pane.inScripts': 'em scripts ×{count}',
     'pane.failed': { one: '{n} falha', other: '{n} falhas' },
     'pane.agents': 'Subagentes',
     'pane.none': 'Nenhum',
@@ -605,6 +625,8 @@ export const MESSAGES: Record<CanonicalLanguage, Record<Key, Text>> = {
     'pane.tools': 'Время по инструментам',
     'pane.noTools': 'В этой сессии ещё не было вызовов инструментов',
     'pane.toolStats': '×{count} · всего {total} · в среднем {avg}',
+    'pane.scripts': '×{count} · внутри {calls} вызовов',
+    'pane.inScripts': 'в скриптах ×{count}',
     'pane.failed': 'ошибок: {n}',
     'pane.agents': 'Субагенты',
     'pane.none': 'Нет',

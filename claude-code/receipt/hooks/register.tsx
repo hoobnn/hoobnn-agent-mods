@@ -158,7 +158,9 @@ export const register: Register = (on, options) => {
       const cwd = await $.session.cwd().catch(() => '')
       for (const ran of ended) {
         const was = await read($, receipt)
-        if (!was || was.durationMs !== null) return
+        // A Code Mode script's calls can come once its turn has ended (it awaited a
+        // background subagent), before the next turn starts: they are that turn's.
+        if (!was || (was.durationMs !== null && !ran.isSynthetic)) continue
         const command = ran.input.command
         const call = {
           tool: ran.tool,
@@ -179,6 +181,7 @@ export const register: Register = (on, options) => {
           }
         }
         await update($, receipt, () => next_)
+        if (next_.durationMs !== null) await update($, isShown, () => !isEmpty(next_))
       }
     })
     return kept
