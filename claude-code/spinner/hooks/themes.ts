@@ -56,6 +56,8 @@ export type Theme = {
   palette: string[]
   /** Rows the scene takes in the band. */
   rows: number
+  /** The scene is drawn in blocks that must meet row to row: only a terminal draws it. */
+  isPixel?: boolean
   /** The band's scene while a turn runs: `rows` rows of `w` cells; `audio` feeds the audio theme. */
   scene: (t: number, w: number, act: Act, audio?: AudioFeed) => Grid
 }
@@ -391,6 +393,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   neon: {
     name: 'neon',
+    isPixel: true,
     rows: 2,
     sleep: '◢◤ zZ',
     color: '#f72585',
@@ -467,6 +470,7 @@ export const THEMES: Record<ThemeName, Theme> = {
     scene: matrixScene,
   },  clawd: {
     name: 'clawd',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: CLAUDE,
     accent: '#e9b49a',
@@ -486,6 +490,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   thunder: {
     name: 'thunder',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#4cc9f0',
     accent: '#ffd60a',
@@ -505,6 +510,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   chomp: {
     name: 'chomp',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#ffd60a',
     accent: '#ff595e',
@@ -524,6 +530,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   sparky: {
     name: 'sparky',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#ffd60a',
     accent: '#e63946',
@@ -543,6 +550,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   bluecat: {
     name: 'bluecat',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#00b4d8',
     accent: '#e63946',
@@ -562,6 +570,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   nyan: {
     name: 'nyan',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#ff99cc',
     accent: '#999999',
@@ -582,6 +591,7 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
   audio: {
     name: 'audio',
+    isPixel: true,
     rows: SCENE_ROWS,
     color: '#c77dff',
     accent: '#4cc9f0',

@@ -91,7 +91,7 @@ claude plugin install spinner@hoobnn-agent-mods
 
 `language` 为 `auto` 时，依次跟随 Claude Code 的 `language` 设置和系统语言环境，都没有时用英语。
 
-Claude 工作时，横条占主题的行数再加宠物一行；两轮之间只占一行。空间不够时先收起场景、保留宠物；不足 3 行或 60 列时，宠物缩成一行（吉祥物、气泡和等级）。吉祥物、场景和宠物在终端和桌面 App 里显示；其他界面保持 Claude Code 原本的 Spinner。
+Claude 工作时，横条占主题的行数再加宠物一行；两轮之间只占一行。空间不够时先收起场景、保留宠物；不足 3 行或 60 列时，宠物缩成一行（吉祥物、气泡和等级）。吉祥物、场景和宠物在终端和桌面 App 里显示；其他界面保持 Claude Code 原本的 Spinner。桌面 App 的文字行之间有行距，半块像素拼不起来，所以那里的宠物总是缩成一行，用像素块画的场景（clawd、thunder、chomp、sparky、bluecat、nyan、neon、audio）也不显示。
 
 ## 同系列 mod
 

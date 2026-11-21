@@ -594,6 +594,10 @@ export const register: Register = (on, options) => {
     const current = await read($, theme)
     const name: ThemeName = isThemeName(current) ? current : 'clawd'
     const docked = (await read($, isHidden)) || (await read($, hudDock)) ? null : await read($, dock)
+    // The desktop app and other surfaces set each text row apart, so half blocks meeting row
+    // to row show as stripes there: the pet in one row, and no scene drawn in blocks.
+    const isTerminal = e.surface === 'terminal'
+    const drawable = (n: ThemeName) => isTerminal || !THEMES[n].isPixel
     // Collapsed (ctrl+x ctrl+a), nothing of the band is on screen: one still frame, no timer, no tap.
     // A scene keyed apart while collapsed mounts again, as a still one, and animates again once expanded.
     const folded = e.props.isCollapsed
@@ -604,7 +608,7 @@ export const register: Register = (on, options) => {
     // Two cells in, and the pet's block on the right.
     const petColumns = pet ? pet.width + 1 + PET_LABEL_W : 0
     const columns = e.props.bodyColumns - 2 - petColumns
-    const sceneFits = (rows: number) => e.props.maxRows >= Math.max(rows, pet ? PET_ROWS : 0)
+    const sceneFits = (rows: number) => e.props.maxRows >= Math.max(rows, pet ? (isTerminal ? PET_ROWS : 1) : 0)
     let scene = null
     // The audio theme's band, fed by the tap each frame; its props kept for the frames' answers.
     const heard = await read($, tapState)
@@ -616,10 +620,10 @@ export const register: Register = (on, options) => {
       return <Client key={keyed(key)} module="./stage.tsx" width={columns} props={fed} />
     }
 
-    if (shown && isThemeName(shown.theme)) {
+    if (shown && isThemeName(shown.theme) && drawable(shown.theme)) {
       const props: StageProps = { theme: shown.theme, columns, act: 'think', still }
       scene = shown.theme === 'audio' ? await audioStage(`preview-${shown.id}`, props) : <Client key={keyed(`preview-${shown.id}`)} module="./stage.tsx" width={columns} props={props} />
-    } else if (!(await read($, isHidden)) && !(await read($, isStageOff)) && sceneFits(THEMES[name].rows)) {
+    } else if (!shown && drawable(name) && !(await read($, isHidden)) && !(await read($, isStageOff)) && sceneFits(THEMES[name].rows)) {
       const ended: FinaleState | null = await read($, finale)
       const now: Activity = await read($, activity)
       if (e.props.isWorking) {
@@ -635,15 +639,15 @@ export const register: Register = (on, options) => {
     }
     if (!scene && !pet) return next(e)
 
-    // Too short or narrow for the pet's block: the pet in one row, the scene left out.
-    if (pet && !shown && (e.props.maxRows < PET_ROWS || e.props.bodyColumns < COMPACT_COLUMNS)) {
-      const mascot = { text: THEMES[name].sprite.say[0] ?? '', color: THEMES[name].color }
+    const mascot = { text: THEMES[name].sprite.say[0] ?? '', color: THEMES[name].color }
+    // Too short or narrow for the pet's block in a terminal: the pet in one row, the scene left out.
+    if (isTerminal && pet && !shown && (e.props.maxRows < PET_ROWS || e.props.bodyColumns < COMPACT_COLUMNS)) {
       return stackAbove(ui, <Box justifyContent="flex-end">{drawPetLine(ui, pet, mascot)}</Box>, await next(e), e.surface)
     }
     const band = (
       <Box flexDirection="row" justifyContent="space-between" alignItems="flex-end">
         {scene ?? <Box />}
-        {pet ? <Box width={petColumns} justifyContent="flex-end">{drawPet(ui, pet, 'pet')}</Box> : null}
+        {pet ? <Box width={petColumns} justifyContent="flex-end">{isTerminal ? drawPet(ui, pet, 'pet') : drawPetLine(ui, pet, mascot)}</Box> : null}
       </Box>
     )
     return stackAbove(ui, band, await next(e), e.surface)

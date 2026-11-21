@@ -280,9 +280,10 @@ test('band plays the scene and the companion while working, keeps other bands', 
     expect(await ui.find({ type: 'Text', text: 'Sauteing…' })).toBeDefined()
     expect(await drawn(ui, 'work')).toContain('HI 00000')
     expect(await said(ui)).toContain('Lv.1 ♥0')
-    expect(await ui.findAll({ type: 'Client' })).toHaveLength(2)
+    // The desktop app sets its rows apart: the pet there in one row of text, no pixel block.
+    expect(await ui.findAll({ type: 'Client' })).toHaveLength(surface === 'terminal' ? 2 : 1)
     // Thinking is the engine's line to say; the bubble stays quiet.
-    expect(await ui.findAll({ type: 'Text' })).toHaveLength(2)
+    expect(await ui.findAll({ type: 'Text' })).toHaveLength(surface === 'terminal' ? 2 : 3)
     await ui.advance(STAGE_MS * 5)
     expect(await drawn(ui, 'work')).toContain('HI 00005')
     await ui.unmount()
@@ -293,6 +294,21 @@ test('band plays the scene and the companion while working, keeps other bands', 
   expect(await off.findAll({ type: 'Client' })).toHaveLength(1)
   expect(await said(off)).toContain('Lv.1 ♥0')
   await off.unmount()
+})
+
+test('the desktop app leaves out a scene drawn in blocks, the pet in one row', async ($, on) => {
+  const clock = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.command.run({ ...RUN, command: 'spinner', args: 'clawd' })
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  const desk = await $.ui.mount({ plugin: 'spinner', surface: 'desktop', ...BAND })
+  expect(await desk.findAll({ type: 'Client' })).toHaveLength(0)
+  expect(await said(desk)).toContain('Lv.1 ♥0')
+  await desk.unmount()
+  const term = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await term.findAll({ type: 'Client' })).toHaveLength(2)
+  await term.unmount()
 })
 
 test('a short band gets the pet in one row', async ($, on) => {
