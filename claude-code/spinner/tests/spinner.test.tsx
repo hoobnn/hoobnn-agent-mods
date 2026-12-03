@@ -283,7 +283,8 @@ test('band plays the scene and the companion while working, keeps other bands', 
     // The desktop app sets its rows apart: the pet there in one row of text, no pixel block.
     expect(await ui.findAll({ type: 'Client' })).toHaveLength(surface === 'terminal' ? 2 : 1)
     // Thinking is the engine's line to say; the bubble stays quiet.
-    expect(await ui.findAll({ type: 'Text' })).toHaveLength(surface === 'terminal' ? 2 : 3)
+    // On a terminal the rule over the band takes the place of the desktop's one-row pet.
+    expect(await ui.findAll({ type: 'Text' })).toHaveLength(3)
     await ui.advance(STAGE_MS * 5)
     expect(await drawn(ui, 'work')).toContain('HI 00005')
     await ui.unmount()

@@ -32,13 +32,6 @@ export function createFold(): { note: (surface: string, isCollapsed: boolean) =>
 }
 
 /**
- * The band with one blank row above it, on a terminal: the engine leaves a row
- * between the band and the prompt but none between the transcript and the band,
- * so the band would read as the transcript's last lines. Several mods hook
- * `AbovePromptList`, so only the one whose row comes first adds the row; the
- * rest pass the list on as it is. A survey keeps the band as the engine draws it.
- */
-/**
  * The order the band's rows stand in, top down, whichever of these mods are on: the
  * running turn's scene, the task list, the last turn's receipt, the HUD, the tailnet,
  * then the quote, nearest the prompt. A row of any other plugin keeps its place among
@@ -55,17 +48,26 @@ export function bandOrder<R extends { plugin: string }>(rows: readonly R[]): R[]
   return rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row) - rank(b.row) || a.i - b.i).map(x => x.row)
 }
 
+/**
+ * The band under a dim rule as wide as the prompt's, on a terminal: nothing sets
+ * the band apart from the transcript's last lines otherwise. The rule is the
+ * band's first row, so the engine's `[-]` sits at its end rather than beside a
+ * blank row. Several mods hook `AbovePromptList`, so only the one whose row comes
+ * first draws the rule; the rest pass the list on as it is. A survey keeps the
+ * band as the engine draws it.
+ */
 export function spaceBand(
-  ui: Pick<Elements['terminal'], 'Box'>,
+  ui: Pick<Elements['terminal'], 'Box' | 'Text'>,
   list: RenderElement,
-  props: { rows: readonly { plugin: string }[]; hasSurvey: boolean },
+  props: { rows: readonly { plugin: string }[]; hasSurvey: boolean; bodyColumns: number },
   surface: string,
   plugin: string,
 ): RenderElement {
   if (surface !== 'terminal' || props.hasSurvey || props.rows[0]?.plugin !== plugin) return list
-  const { Box } = ui
+  const { Box, Text } = ui
   return (
-    <Box flexDirection="column" marginTop={1}>
+    <Box flexDirection="column">
+      <Text dimColor wrap="truncate-end">{'─'.repeat(Math.max(0, props.bodyColumns))}</Text>
       {list}
     </Box>
   )
