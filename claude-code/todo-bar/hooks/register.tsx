@@ -9,7 +9,7 @@ import { addTask, bar, countAgent, countCall, elapsed, formatDuration, fromTodos
 import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
-import { createFold, isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
+import { createFold, isPickerOpen, stackAbove, bandOrder } from './kit/band'
 import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
@@ -288,11 +288,10 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // The band's rows in one order, and a blank row between the transcript and the band,
-  // added by whichever mod's row is first (kit/band).
+  // The band's rows in one order (kit/band).
   on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
     const rows = bandOrder(e.props.rows)
-    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'todo-bar')
+    return next({ ...e, props: { ...e.props, rows } })
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

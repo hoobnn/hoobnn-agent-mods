@@ -7,7 +7,7 @@ import type { Elements, EngineInterface, Register, RenderElement } from 'claude-
 import type { Receipt, Step } from '../types'
 import { readConfig } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
+import { isPickerOpen, stackAbove, bandOrder } from './kit/band'
 import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
@@ -232,11 +232,10 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // The band's rows in one order, and a blank row between the transcript and the band,
-  // added by whichever mod's row is first (kit/band).
+  // The band's rows in one order (kit/band).
   on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
     const rows = bandOrder(e.props.rows)
-    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'receipt')
+    return next({ ...e, props: { ...e.props, rows } })
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -338,7 +337,7 @@ function drawReceipt(ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>, 
   return (
     <Box flexDirection="row" columnGap={1}>
       <Text color={mark.color} bold>{mark.glyph}</Text>
-      <Box flexGrow={1} flexShrink={1}>
+      <Box flexShrink={1}>
         <Text wrap="truncate-end">
           {head ? <Text dimColor>{head}</Text> : null}
           {counts(r, flagUnverified).map((p, i) => (

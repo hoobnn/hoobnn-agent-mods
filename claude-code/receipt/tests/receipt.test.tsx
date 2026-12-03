@@ -96,8 +96,7 @@ function host(on: On) {
 
 async function band($: Parameters<TestBody>[0]): Promise<string> {
   const ui = await $.ui.mount({ plugin: 'receipt', surface: 'terminal', ...BAND })
-  // The rule the first mod draws over the band is no part of the receipt.
-  const texts = ((await ui.findAll({ type: 'Text' })) as { text?: string }[]).filter(t => !/^─+$/.test(t.text ?? ''))
+  const texts = (await ui.findAll({ type: 'Text' })) as { text?: string }[]
   await ui.unmount()
   // The mark, then the row's outer Text (the nested ones repeat its pieces).
   return texts.slice(0, 2).map(t => t.text ?? '').join('')

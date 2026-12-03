@@ -22,7 +22,7 @@ import { setTranscriptProvider } from './hud/transcript.js'
 import type { StdinData } from './hud/types.js'
 import { FIVE_HOUR_WINDOW_MS, SEVEN_DAY_WINDOW_MS } from './hud/usage-pace.js'
 import { m, summaryPrompt } from './i18n.js'
-import { isPickerOpen, spaceBand, bandOrder } from './kit/band.js'
+import { isPickerOpen, bandOrder } from './kit/band.js'
 import { PLUMBING, createCalls } from './kit/calls.js'
 import { cellWidth, dockFits, drawPet } from './kit/pet.js'
 import { keptRows, migrateStore, persist, switchArg } from './kit/prefs.js'
@@ -726,11 +726,10 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // The band's rows in one order, and a blank row between the transcript and the band,
-  // added by whichever mod's row is first (kit/band).
+  // The band's rows in one order (kit/band).
   on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
     const rows = bandOrder(e.props.rows)
-    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'hud')
+    return next({ ...e, props: { ...e.props, rows } })
   })
 
   // Above the prompt; on a remote surface too when the HUD sits below it, as the desktop

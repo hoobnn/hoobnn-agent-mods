@@ -6,7 +6,7 @@ import { USAGE, parseCommand } from './command'
 import { readConfig } from './config'
 import type { Choice, Config } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
+import { isPickerOpen, stackAbove, bandOrder } from './kit/band'
 import { createCalls } from './kit/calls'
 import { drawPet, drawPetLine } from './kit/pet'
 import { resolveLanguage } from './kit/lang'
@@ -638,11 +638,10 @@ export const register: Register = (on, options) => {
     )
   })
 
-  // The band's rows in one order, and a blank row between the transcript and the band,
-  // added by whichever mod's row is first (kit/band).
+  // The band's rows in one order (kit/band).
   on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
     const rows = bandOrder(e.props.rows)
-    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'spinner')
+    return next({ ...e, props: { ...e.props, rows } })
   })
 
   // The band: a preview, else the running turn's scene or its finale, and the
