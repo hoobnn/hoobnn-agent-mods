@@ -15,16 +15,22 @@ function host(on: On) {
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('session.id', () => ({ value: 'sess-1' }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
-  on('tool.call', ($, e) => {
-    const input = e as unknown as Record<string, unknown>
-    if (e.tool === 'TodoWrite') return { result: { oldTodos: [], newTodos: input.todos }, text: 'ok' }
-    return { result: 'ok', text: 'ok' }
-  })
+  on('session.messages', () => ({ value: [] }))
   on('ui.render', ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box key="core" />
   })
   return clock
+}
+
+let callId = 0
+
+/** The model calls a tool and it is answered, as the conversation keeps the two rows (todo-bar reads those). */
+async function call($: Parameters<TestBody>[0], e: unknown): Promise<void> {
+  const { tool, ...input } = e as { tool: string } & Record<string, unknown>
+  const id = `u${++callId}`
+  await $.session.append({ message: { type: 'assistant', role: 'assistant', content: [{ type: 'tool_use', id, name: tool, input }] }, door: 'response', origin: { kind: 'model', model: 'm' }, uuid: `${id}-use` } as never)
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] }, door: 'tool-result', origin: { kind: 'tool', tool }, uuid: `${id}-result` } as never)
 }
 
 const todo = (content: string, activeForm: string, status: 'pending' | 'in_progress' | 'completed') => ({ content, status, activeForm })
@@ -43,11 +49,11 @@ test('shots', async ($, on) => {
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   await clock.settle()
   const at = (running: number) => LIST.map((t, i) => todo(t, ACTIVE[i]!, i < running ? 'completed' : i === running ? 'in_progress' : 'pending'))
-  await $.tool.call({ tool: 'TodoWrite', todos: at(0) } as never)
+  await call($, { tool: 'TodoWrite', todos: at(0) } as never)
   await clock.advance(60_000)
-  await $.tool.call({ tool: 'TodoWrite', todos: at(2) } as never)
+  await call($, { tool: 'TodoWrite', todos: at(2) } as never)
   await clock.advance(192_000)
   await shot($, 'preview')
-  await $.tool.call({ tool: 'TodoWrite', todos: at(LIST.length) } as never)
+  await call($, { tool: 'TodoWrite', todos: at(LIST.length) } as never)
   await shot($, 'done')
 })
