@@ -7,7 +7,7 @@ import type { Elements, EngineInterface, Register, RenderElement } from 'claude-
 import type { Receipt, Step } from '../types'
 import { readConfig } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove } from './kit/band'
+import { isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
 import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
@@ -66,7 +66,10 @@ function counts(r: Receipt, flagUnverified: boolean): Segment[][] {
   const parts: Segment[][] = []
   if (r.files.length > 0) {
     const { added, removed } = totals(r)
-    parts.push([{ text: `${m('band.edited', { n: r.files.length })} ` }, { text: `+${added}`, color: 'green' }, { text: ' ' }, { text: `−${removed}`, color: 'red' }])
+    const lines: Segment[] = []
+    if (added > 0) lines.push({ text: `+${added}`, color: 'green' })
+    if (removed > 0) lines.push({ text: `${added > 0 ? ' ' : ''}−${removed}`, color: 'red' })
+    parts.push([{ text: `${m('band.edited', { n: r.files.length })}${lines.length > 0 ? ' ' : ''}` }, ...lines])
   }
   if (r.commands > 0) parts.push([{ text: m('band.commands', { n: r.commands }) }])
   if (r.failed.length > 0) parts.push([{ text: m('band.failed', { n: r.failed.length }), color: 'red' }])
@@ -229,6 +232,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The band's rows in one order, and a blank row between the transcript and the band,
+  // added by whichever mod's row is first (kit/band).
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const rows = bandOrder(e.props.rows)
+    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'receipt')
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const r = await read($, receipt)
     if (e.props.hasSurvey || r === null || !(await read($, isShown)) || (await read($, isHidden)) || (await read($, isPicking))) return next(e)
@@ -322,16 +332,18 @@ function drawReplay(
 /** One row: a mark for how the turn ended, the headline, the counts, then a button to replay the edits. */
 function drawReceipt(ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>, r: Receipt, flagUnverified: boolean, replay: () => void): RenderElement {
   const { Box, Text, Button } = ui
+  // A turn that answered: the engine's own line right above already says how long it took.
+  const head = r.reason === 'answer' && r.durationMs !== null ? '' : headline(r, 0)
   const mark = r.reason === 'answer' ? { glyph: '✓', color: 'green' } : r.reason === 'aborted' ? { glyph: '◼', color: 'yellow' } : { glyph: '✗', color: 'red' }
   return (
     <Box flexDirection="row" columnGap={1}>
       <Text color={mark.color} bold>{mark.glyph}</Text>
       <Box flexGrow={1} flexShrink={1}>
         <Text wrap="truncate-end">
-          <Text dimColor>{headline(r, 0)}</Text>
+          {head ? <Text dimColor>{head}</Text> : null}
           {counts(r, flagUnverified).map((p, i) => (
             <Text key={String(i)}>
-              <Text dimColor>{SEP}</Text>
+              {head || i > 0 ? <Text dimColor>{SEP}</Text> : null}
               {p.map((seg, j) => (
                 <Text key={String(j)} color={seg.color}>{seg.text}</Text>
               ))}
@@ -341,7 +353,7 @@ function drawReceipt(ui: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>, 
       </Box>
       {(r.steps ?? []).length > 0 ? (
         <Box flexShrink={0}>
-          <Button key="replay" label={m('band.replay')} hotkey="r" dimColor onPress={replay} />
+          <Button key="replay" plain label={`↺ ${m('band.replay')}`} hotkey="r" dimColor onPress={replay} />
         </Box>
       ) : null}
     </Box>

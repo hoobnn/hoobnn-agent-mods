@@ -157,7 +157,7 @@ test('a turn ends with its receipt above the prompt; the next turn clears it', a
   await $.turn.complete(DONE)
   // The subagent's edit came after the test: the turn ends unverified. Its transcript stores
   // no patch, so it counts from its arguments: one line for one.
-  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 3 个文件 +6 −2 · 命令 2 · 1 失败 · 读取 1 · 未验证')
+  expect(await band($)).toBe('✓改动 3 个文件 +6 −2 · 命令 2 · 1 失败 · 读取 1 · 未验证')
   const listed = (await $.command.run({ ...RUN, command: 'receipt', args: '' })).text
   expect(listed).toContain('  src/new.ts  +3 −0  新建')
   expect(listed).toContain('失败的命令\n  ✗ npm test')
@@ -177,10 +177,10 @@ test('a Code Mode script\'s calls that come after its turn ended count on that t
   // The script awaited a background subagent: its rows come before the next turn starts.
   await scripted($, edit('src/a.ts', 'a', 'b'))
   await scripted($, bash('npm test'))
-  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 1 个文件 +1 −1 · 命令 1')
+  expect(await band($)).toBe('✓改动 1 个文件 +1 −1 · 命令 1')
   // Another call that late is not the turn's.
   await call($, bash('ls'))
-  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 1 个文件 +1 −1 · 命令 1')
+  expect(await band($)).toBe('✓改动 1 个文件 +1 −1 · 命令 1')
   await $.turn.start({ text: 'again', turnId: 't2' })
   expect(await band($)).toBe('')
 })
@@ -230,7 +230,7 @@ test('code checked after its last edit, or prose alone, is not flagged', async (
   await call($, bash('npm test'))
   await call($, edit('README.md', 'a', 'b'))
   await $.turn.complete(DONE)
-  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 2 个文件 +4 −2 · 命令 1')
+  expect(await band($)).toBe('✓改动 2 个文件 +4 −2 · 命令 1')
 })
 
 test('flagUnverified off leaves the receipt unmarked', { options: { flagUnverified: false } }, async ($, on) => {
@@ -240,7 +240,7 @@ test('flagUnverified off leaves the receipt unmarked', { options: { flagUnverifi
   await $.turn.start({ text: 'go', turnId: 't1' })
   await call($, edit('src/a.ts', 'a', 'b'))
   await $.turn.complete(DONE)
-  expect(await band($)).toBe('✓上一轮 2m 13s · 改动 1 个文件 +2 −1')
+  expect(await band($)).toBe('✓改动 1 个文件 +2 −1')
 })
 
 test('/receipt replay steps through the turn\'s edits, one diff at a time', async ($, on) => {

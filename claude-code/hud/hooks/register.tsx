@@ -22,7 +22,7 @@ import { setTranscriptProvider } from './hud/transcript.js'
 import type { StdinData } from './hud/types.js'
 import { FIVE_HOUR_WINDOW_MS, SEVEN_DAY_WINDOW_MS } from './hud/usage-pace.js'
 import { m, summaryPrompt } from './i18n.js'
-import { isPickerOpen } from './kit/band.js'
+import { isPickerOpen, spaceBand, bandOrder } from './kit/band.js'
 import { PLUMBING, createCalls } from './kit/calls.js'
 import { cellWidth, dockFits, drawPet } from './kit/pet.js'
 import { keptRows, migrateStore, persist, switchArg } from './kit/prefs.js'
@@ -146,7 +146,7 @@ function gaugesOf(usage: { context: { percent?: number }; rateLimits: readonly {
 /** The context the next message re-caches, once a cache this session used has expired and holds at least `min` tokens. */
 function coldCacheOf(stdin: StdinData, min: number): number | null {
   const cache = stdin.prompt_cache
-  const tokens = stdin.context_window?.total_input_tokens ?? 0
+  const tokens = live.recacheTokens ?? stdin.context_window?.total_input_tokens ?? 0
   return min > 0 && cache?.caching_observed && !cache.warm && tokens >= min ? tokens : null
 }
 
@@ -724,6 +724,13 @@ export const register: Register = (on, options) => {
     const isOpen = isPickerOpen(e.text, e.cursor)
     if ((await read($, isPicking)) !== isOpen) await update($, isPicking, () => isOpen)
     return next(e)
+  })
+
+  // The band's rows in one order, and a blank row between the transcript and the band,
+  // added by whichever mod's row is first (kit/band).
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const rows = bandOrder(e.props.rows)
+    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'hud')
   })
 
   // Above the prompt; on a remote surface too when the HUD sits below it, as the desktop

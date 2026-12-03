@@ -176,6 +176,31 @@ function epochSeconds(iso: string | undefined): number | null {
   return Number.isNaN(ms) ? null : Math.floor(ms / 1000)
 }
 
+/**
+ * The statusline's `prompt_cache`: Claude Code's own reading where it has one
+ * (`expiresAt` in milliseconds), else the transcript's, timed from `anchor` (ms)
+ * for the TTL the last cache write used. `hit_ratio` is always the transcript's.
+ */
+export function promptCacheOf(
+  engine: { isWarm: boolean; expiresAt?: number; ttl: '5m' | '1h' } | undefined,
+  meta: { cachingObserved: boolean; ttl: string; hitRatio: number | null },
+  anchor: number | undefined,
+  now: number,
+): NonNullable<StdinData['prompt_cache']> {
+  const expiresAt = engine
+    ? engine.expiresAt === undefined ? null : Math.floor(engine.expiresAt / 1000)
+    : anchor === undefined ? null : Math.floor(anchor / 1000) + (meta.ttl === '1h' ? 3600 : 300)
+  const isAhead = expiresAt !== null && expiresAt * 1000 > now
+  return {
+    // A session that has cached nothing yet stays unobserved: no "expired" for a cache that never was.
+    caching_observed: meta.cachingObserved || (engine !== undefined && (engine.isWarm || engine.expiresAt !== undefined)),
+    warm: engine ? engine.isWarm && isAhead : isAhead,
+    ttl: engine?.ttl ?? meta.ttl,
+    expires_at: expiresAt,
+    hit_ratio: meta.hitRatio,
+  }
+}
+
 export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData> {
   const { id, cwd, root, model: sessionModel, usage, version, settings, step, repo } = await session.info()
   processShim.cwdPath = cwd
@@ -189,11 +214,13 @@ export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData
     await pullTranscript(live.transcriptPath, size)
   }
   const meta = transcriptMeta(live.transcriptPath)
-  // The prompt cache's state, which the statusline reports and `$` does not:
-  // its clock restarts at the last main-thread request (else the last
-  // response on record) and runs for the TTL the last cache write used.
-  const cacheAnchor = step.lastRequestAt ?? meta.lastResponseAt
-  const expiresAt = cacheAnchor === undefined ? null : Math.floor(cacheAnchor / 1000) + (meta.ttl === '1h' ? 3600 : 300)
+  // The prompt cache's state: Claude Code's own once the session has had a response
+  // (`usage.promptCache`, its `expiresAt` in milliseconds). Before that, or on a build
+  // without it, the transcript's reading: the clock restarts at the last main-thread
+  // request (else the last response on record) and runs for the TTL the last cache write used.
+  const promptCache = promptCacheOf(usage.promptCache, meta, step.lastRequestAt ?? meta.lastResponseAt, Date.now())
+  // What the next request writes again once the cache is cold, where Claude Code says.
+  live.recacheTokens = usage.promptCache?.recacheTokens ?? null
   const modelId = step.model ?? sessionModel
   const percent = usage.context.percent
   const window = (kind: string) => {
@@ -255,13 +282,7 @@ export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData
     },
     rate_limits: { five_hour: window('five_hour'), seven_day: window('seven_day'), spend_limit: window('spend_limit') },
     model_scoped: usage.rateLimits.length > 0 ? await modelScoped(io, Date.now()) : [],
-    prompt_cache: {
-      caching_observed: meta.cachingObserved,
-      warm: expiresAt !== null && expiresAt * 1000 > Date.now(),
-      ttl: meta.ttl,
-      expires_at: expiresAt,
-      hit_ratio: meta.hitRatio,
-    },
+    prompt_cache: promptCache,
     // Before the first request of the session, the configured level.
     effort: (step.effort ?? (settings as { effortLevel?: unknown }).effortLevel)
       ? { level: String(step.effort ?? (settings as { effortLevel?: unknown }).effortLevel) }

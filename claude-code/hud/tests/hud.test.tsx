@@ -12,7 +12,7 @@ import { Parser } from '../hooks/hud/transcript'
 import { truncateString } from '../hooks/hud/utils/truncate'
 import { MESSAGES, m, money } from '../hooks/i18n'
 import { rcSpans } from '../hooks/remote'
-import { currentScoped, usageCacheOf } from '../hooks/stdin'
+import { currentScoped, promptCacheOf, usageCacheOf } from '../hooks/stdin'
 import { cleanSummary } from '../hooks/summary'
 import { DEFAULT_CONFIG, mergeConfig } from '../hooks/hud/config'
 import { applyPalette, applyTheme, findTheme, gradientAt, moodOf, THEMES } from '../hooks/themes'
@@ -438,6 +438,21 @@ test('short rows pack side by side where they fit; the first row stays alone', a
     '缓存 至 13:56',
   ])
   expect(packRows(rows, undefined)).toBe(rows)
+})
+
+test('the prompt cache follows Claude Code\'s own reading, else the transcript\'s', async () => {
+  const now = Date.parse('2026-10-02T09:00:00Z')
+  const meta = { cachingObserved: false, ttl: '5m', hitRatio: 0.8 }
+  // Warm: its expiry in milliseconds becomes the statusline's seconds.
+  expect(promptCacheOf({ isWarm: true, expiresAt: now + 240_000, ttl: '1h' }, meta, undefined, now)).toEqual({
+    caching_observed: true, warm: true, ttl: '1h', expires_at: Math.floor((now + 240_000) / 1000), hit_ratio: 0.8,
+  })
+  // Cold: it expired, so the band can warn of the re-cache.
+  expect(promptCacheOf({ isWarm: false, expiresAt: now - 1000, ttl: '5m' }, meta, undefined, now)).toMatchObject({ caching_observed: true, warm: false })
+  // Nothing ever cached: no expired cache to warn of.
+  expect(promptCacheOf({ isWarm: false, ttl: '5m' }, meta, undefined, now)).toMatchObject({ caching_observed: false, warm: false, expires_at: null })
+  // A build without the reading: the transcript's clock from the last request.
+  expect(promptCacheOf(undefined, { ...meta, cachingObserved: true }, now - 60_000, now)).toMatchObject({ caching_observed: true, warm: true, ttl: '5m', expires_at: Math.floor((now - 60_000) / 1000) + 300 })
 })
 
 test('history helpers: sparkline, streak, git counts, summary', async () => {

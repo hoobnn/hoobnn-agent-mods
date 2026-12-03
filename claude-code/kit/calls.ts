@@ -1,7 +1,8 @@
 /**
- * Tool calls read from the rows a conversation keeps (`session.append`), not
- * from `tool.call`: a mod hooked on `tool.call` or `tool.check` keeps Code Mode
- * off, one that reads the rows does not.
+ * Tool calls read from the rows a conversation keeps (`session.append`): the
+ * count a mod keeps. On older builds a `tool.call` hook kept Code Mode off; on
+ * 2.1.335 (verified) it does not, and hears a script's calls live, which a mod
+ * that shows what runs now adds beside these rows (spinner).
  *
  * A call opens with its `tool_use` block (door `response`) and closes with its
  * `tool_result` (door `tool-result`). In Code Mode the model calls `REPL`; in auto

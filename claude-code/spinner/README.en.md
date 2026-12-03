@@ -15,11 +15,11 @@ While Claude works, a little show plays above the prompt: a pixel-art shoot-em-u
 ## Features
 
 - Stage: an animated scene in the band above the prompt while a turn runs. Other mods' bands (hud, ts-band, hitokoto) stay beneath it.
-- Companion: a pet in the spirit of Codex's pets, with poses for thinking, using tools, responding and waiting. Its bubble says only what Claude Code's own spinner line doesn't: the tool running (`Bash: npm test`, `Edit: themes.ts`) or a permission prompt waiting on you; while the model thinks it just looks busy. Parallel subagents are counted (`Agent ×3`), a single one shows its task. When Claude runs tests or commits, it says so for a few seconds (tests passed, tests failed, committed).
+- Companion: a pet in the spirit of Codex's pets, with poses for thinking, using tools, responding and waiting. Its bubble says only what Claude Code's own spinner line doesn't: the tool running (`Bash: npm test`, `Edit: themes.ts`; a Code Mode script's calls as each runs) or a permission prompt, dialog or sandbox request waiting on you; while the model thinks it just looks busy. Parallel subagents are counted (`Agent ×3`), a single one shows its task. When Claude runs tests or commits, it says so for a few seconds (tests passed, tests failed, committed).
 - Growth: the pet stays between turns (done, interrupted, failed; dozing after five quiet minutes). Every finished turn, passing test run and commit earns it experience toward the next level (`Lv.4`); a click on it or `/spinner pet` pats it (`♥12`, hearts float up). Its level and affection are kept across sessions, and sessions running side by side all raise the one pet.
 - Mascot on the spinner line: with the companion turned off, the mascot moves in front of Claude Code's own spinner line instead (`[◉_◉]⊃━━ ✢ Choreographing… (4s · ↓ 14 tokens)`), whose word, elapsed time and tokens stay as they are. One mascot shows at a time.
 - Finale: for three seconds after a turn ends, confetti bursts around the mascot with the time the turn took (`(=^▽^=)ﾉ  Done · 12s`); an interrupted turn gets a sad face, a failed one a glitch.
-- Reduced motion: with `reducedMotion` on, every animation is drawn as a single still frame that still changes with what Claude is doing.
+- Reduced motion: with `reducedMotion` on, the terminal's or the system's reduce-motion setting, or screen reader mode, every animation is drawn as a single still frame that still changes with what Claude is doing. While the window is in the background the animations rest.
 
 ## Themes
 

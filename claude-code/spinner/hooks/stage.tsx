@@ -27,13 +27,16 @@ const Stage: ClientModule<StageProps, number> = (props, surface) => {
   if (surface.state === undefined && !props.still) {
     let tick = 0
     const feed = props.feed === true
+    // With nobody looking (another window has the focus) or less motion asked for, the
+    // scene rests, and the audio band asks for no levels meanwhile.
     surface.every(STAGE_MS, () => {
+      if (surface.isWindowFocused === false || surface.isMotionReduced) return
       surface.setState(++tick)
       if (feed) surface.post({ audio: true })
     })
     surface.setState(0)
   }
-  const t = surface.state ?? 0
+  const t = surface.isMotionReduced ? 0 : (surface.state ?? 0)
   const theme = themeOf(props.theme)
   const w = Math.max(16, Math.min(surface.columns || props.columns, props.columns))
   const rows = props.finale ? finaleScene(theme, props.finale, props.label ?? '', t, w) : theme.scene(t, w, props.act, props.audio)

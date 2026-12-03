@@ -6,7 +6,7 @@ import { USAGE, parseCommand } from './command'
 import { readConfig } from './config'
 import type { Choice, Config } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove } from './kit/band'
+import { isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
 import { createCalls } from './kit/calls'
 import { drawPet, drawPetLine } from './kit/pet'
 import { resolveLanguage } from './kit/lang'
@@ -144,8 +144,19 @@ async function patPet($: EngineInterface): Promise<PetStats> {
   return next
 }
 
-/** Reduced motion (the `reducedMotion` row): every animation one still frame. */
+/** Reduced motion (the `reducedMotion` row, or screen reader mode): every animation one still frame. */
 let isStill = false
+/** The `reducedMotion` row as configured. */
+let isStillByRow = false
+
+/** Screen reader mode reads every animation as one still frame; it can change, so it is read again at each turn. */
+async function noteScreenReader($: EngineInterface): Promise<void> {
+  // A build without `$.session.info` has no screen reader mode to read.
+  const info = await Promise.resolve()
+    .then(() => $.session.info())
+    .catch(() => null)
+  isStill = isStillByRow || info?.isScreenReader === true
+}
 
 const TONE: Partial<Record<PetState, DockPet['tone']>> = { ask: 'ask', error: 'error', aborted: 'aborted', sleep: 'sleep' }
 
@@ -326,6 +337,7 @@ const STORE_MOVES = {
 export const register: Register = (on, options) => {
   const config = readConfig(options)
   rows = config
+  isStillByRow = config.isStill
   isStill = config.isStill
   // Tool calls running now: a pet stays busy until the last of parallel calls ends.
   const running = new Map<string, string>()
@@ -335,6 +347,10 @@ export const register: Register = (on, options) => {
   // The turn's last Code Mode script: a Poll waits on it, so the pet says what it runs.
   let script: string | undefined
   let sleepTimer: { cancel: () => void } | undefined
+  // Calls heard live at `tool.call` (a Code Mode script's too), by a key of their own.
+  let liveSeq = 0
+  // Whether the ask the pet shows came from `session.state`, so its `busy` may end it.
+  let isAskedByState = false
 
   on('session.start', async ($, e, next) => {
     const settings = (await $.settings.read().catch(() => ({}))) as { language?: unknown }
@@ -346,6 +362,7 @@ export const register: Register = (on, options) => {
     setLang(resolveLanguage(config.language, settings.language, locale))
     await $.command.register({ name: 'spinner', description: m('cmd.description'), argumentHint: USAGE })
 
+    await noteScreenReader($)
     await seed($, readConfig({ ...options, ...(await keptRows(prefsOf($), STORE_MOVES)) }))
     const result = await next(e)
     await migrateStore(prefsOf($), STORE_MOVES)
@@ -354,9 +371,11 @@ export const register: Register = (on, options) => {
 
   on('turn.start', async ($, e, next) => {
     // A session resumed or cleared: no session.start came to pick its theme or read its pet.
+    await noteScreenReader($)
     if ((await read($, theme)) === '') await seed($, config)
     running.clear()
     script = undefined
+    isAskedByState = false
     sleepTimer?.cancel()
     await update($, activity, () => ({ act: 'think' as Act }))
     await update($, isTurn, () => true)
@@ -399,8 +418,46 @@ export const register: Register = (on, options) => {
     return kept
   })
 
+  // A call starting now, as it runs: a Code Mode script's calls come as rows only once the
+  // script has run, so the pet hears them here. On the tools it names alone: a `tool.call`
+  // hook on WebFetch or WebSearch keeps them from moving to the background. Its rows still
+  // keep the count; these only say what runs, and a subagent's are left to its own rows.
+  on('tool.call', { tool: /^(?:Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Glob|Grep|Agent|Task|TodoWrite|Skill)$/ }, async ($, e, next) => {
+    const call = e as { tool: string; agentId?: string; tool_use_id?: string } & Record<string, unknown>
+    if (call.agentId !== undefined || !(await read($, isTurn))) return next(e)
+    // The model's own call has its row's entry already: the same key, so it counts once.
+    const key = call.tool_use_id ?? `live-${++liveSeq}`
+    running.set(key, toolLabel(call))
+    if ((await read($, activity)).act !== 'ask') await settle($, running)
+    try {
+      return await next(e)
+    } finally {
+      running.delete(key)
+      if ((await read($, activity)).act !== 'ask') await settle($, running)
+    }
+  })
+
+  // The session waiting on the person (a permission prompt, a dialog, a sandbox or worker
+  // request): the pet asks too, and goes back to work once the session is busy again. Beside
+  // the Notification hook below, not in its place: of several conversations busy wins, which
+  // would hide a subagent's ask. Only an ask this hook raised is ended here.
+  on('session.state', async ($, e, next) => {
+    const result = await next(e)
+    if (!(await read($, isTurn))) return result
+    if (e.status === 'waiting' && e.waitingFor !== 'input needed') {
+      isAskedByState = true
+      await update($, activity, a => ({ ...a, act: 'ask' as Act }))
+      await publishPet($)
+    } else if (e.status === 'busy' && isAskedByState) {
+      isAskedByState = false
+      const isAsking = [...running.values()].some(label => label.startsWith('AskUserQuestion'))
+      if (!isAsking && (await read($, activity)).act === 'ask') await settle($, running)
+    }
+    return result
+  })
+
   // The engine puts a call to the person (a permission prompt): the pet asks too.
-  // Heard as a notification, not from `tool.check`, which would keep Code Mode off.
+  // Heard as a notification: a `tool.check` hook would stand in every call's permission path.
   on('classic.Notification', async ($, e, next) => {
     const done = await next(e)
     if (e.notification_type === 'permission_prompt' && (await read($, isTurn))) {
@@ -579,6 +636,13 @@ export const register: Register = (on, options) => {
         {native}
       </Box>
     )
+  })
+
+  // The band's rows in one order, and a blank row between the transcript and the band,
+  // added by whichever mod's row is first (kit/band).
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const rows = bandOrder(e.props.rows)
+    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'spinner')
   })
 
   // The band: a preview, else the running turn's scene or its finale, and the

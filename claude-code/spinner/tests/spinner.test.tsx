@@ -563,6 +563,82 @@ test('a subagent\'s permission ask shows too, until its call ends', async ($, on
   await ui.unmount()
 })
 
+test('a Code Mode script\'s call shows as it runs, before its row comes', async ($, on) => {
+  const clock = host(on)
+  let finish = () => {}
+  on('tool.call', { tool: 'Bash' }, () => new Promise(done => (finish = () => done({ result: 'ok', text: 'ok' }))))
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  // The script runs; its Bash call reaches the hooks live, with no row of its own yet.
+  const running = $.tool.call({ tool: 'Bash', command: 'npm run build' })
+  await clock.settle()
+  let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('Bash: npm run build')
+  await ui.unmount()
+  finish()
+  await running
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).not.toContain('npm run build')
+  await ui.unmount()
+})
+
+test('a subagent the model starts counts once, though its call is heard twice', async ($, on) => {
+  const clock = host(on)
+  let finish = () => {}
+  on('tool.call', { tool: 'Agent' }, () => new Promise(done => (finish = () => done({ result: 'ok', text: 'ok' }))))
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  // Its row first, then the call itself, under the same id.
+  await use($, 'g1', 'Agent', { description: '查鉴权', prompt: 'x', subagent_type: 'Explore' })
+  const running = $.tool.call({ tool: 'Agent', tool_use_id: 'g1', description: '查鉴权', prompt: 'x', subagent_type: 'Explore' } as never)
+  await clock.settle()
+  const ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('Agent: 查鉴权')
+  expect(await said(ui)).not.toContain('Agent ×2')
+  await ui.unmount()
+  finish()
+  await running
+})
+
+test('the session waiting on the person asks, and being busy again ends the ask', async ($, on) => {
+  const clock = host(on)
+  on('session.state', ($, e) => ({ status: e.status }))
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await $.session.state({ status: 'waiting', waitingFor: 'sandbox request' })
+  let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).toContain('等你确认一下～')
+  await ui.unmount()
+  await $.session.state({ status: 'busy' })
+  ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  expect(await said(ui)).not.toContain('等你确认')
+  await ui.unmount()
+})
+
+test('the scene rests while the window is in the background or less motion is asked for', async ($, on) => {
+  const clock = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.command.run({ ...RUN, command: 'spinner', args: 'dino' })
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  const ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
+  await ui.setWindowFocused(false)
+  const rested = await drawn(ui, 'work')
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work')).toBe(rested)
+  await ui.setWindowFocused(true)
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work')).not.toBe(rested)
+  await ui.setMotionReduced(true)
+  expect(await drawn(ui, 'work')).toContain('HI 00000')
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work')).toContain('HI 00000')
+  await ui.unmount()
+})
+
 test('/spinner arguments', async () => {
   expect(parseCommand('')).toEqual({ kind: 'status' })
   expect(parseCommand(' OFF ')).toEqual({ kind: 'visible', isOn: false })

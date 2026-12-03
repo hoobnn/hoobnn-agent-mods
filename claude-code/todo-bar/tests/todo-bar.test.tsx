@@ -23,7 +23,7 @@ let rows: [string, unknown][] = []
 // Calls the host refuses, by tool name.
 let refused = new Set<string>()
 // The agents the engine lists as running.
-let listed: { id: string; status: string; description?: string; type?: string; parentId?: string }[] = []
+let listed: { id: string; status: string; description?: string; type?: string; parentId?: string; tokenCount?: number }[] = []
 // The next id TaskCreate hands out.
 let taskId = 0
 // What the transcript stored for each call answered so far, as `$.session.messages()` reads it.
@@ -250,7 +250,7 @@ test('the running task shows its time, yellow once slow; /todos counts its tool 
   expect((await $.command.run({ ...RUN, command: 'todos', args: '' })).text).toBe('任务 1/2\n✓ A  5m 20s · 工具调用 2 次\n● B  0s')
 })
 
-test('subagents at work show under the running task, each with its tool and time', async ($, on) => {
+test('subagents at work show under the running task, each with its tool, tokens and time', async ($, on) => {
   const { clock } = host(on)
   const viewed: unknown[] = []
   on('ui.view', ($, e) => (viewed.push(e), { value: {} }))
@@ -259,8 +259,11 @@ test('subagents at work show under the running task, each with its tool and time
   await call($, { tool: 'TodoWrite', todos: [todo('A', 'in_progress'), todo('B', 'pending')] } as never)
   for (const d of ['查鉴权', '查路由', '查测试', '查文档']) await spawn($, d, 'Explore')
   await call($, { tool: 'Grep', pattern: 'x', agentId: 'ag-查鉴权' } as never)
+  // The band's clock reads the tokens each subagent's context holds from the engine's list.
+  listed = [{ id: 'ag-查鉴权', status: 'running', tokenCount: 12_345 }]
   await clock.advance(90_000)
   let shown = await band($)
+  expect(shown).toContain('"text":"12k tokens"')
   expect(shown).toContain('"text":"Explore"')
   expect(shown).toContain('"text":"查鉴权"')
   expect(shown).toContain('"text":"Grep"')

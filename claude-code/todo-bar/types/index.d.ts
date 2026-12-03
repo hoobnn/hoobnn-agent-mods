@@ -7,8 +7,11 @@ export type ItemStatus = 'pending' | 'in_progress' | 'completed'
  */
 export type Item = { id: string; title: string; active: string; status: ItemStatus; startedAt?: number; doneAt?: number; calls?: number; agents?: number }
 
-/** A subagent the main thread started and that still runs: its task, its type, the tool it is on, its calls so far. */
-export type Agent = { id: string; title: string; type: string; startedAt: number; tool: string | null; calls: number }
+/**
+ * A subagent the main thread started and that still runs: its task, its type, the tool it is on, its calls so far,
+ * and the tokens its context holds as Claude Code last counted them (absent until counted, and in an older board).
+ */
+export type Agent = { id: string; title: string; type: string; startedAt: number; tool: string | null; calls: number; tokens?: number }
 
 /**
  * The list the band draws: from TodoWrite (the whole list each call) or from

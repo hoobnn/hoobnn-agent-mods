@@ -107,7 +107,7 @@ claude plugin install hud@hoobnn-agent-mods
 
 Claude Code 的状态栏 stdin 里有这些字段，mod API 没有，所以由 mod 自己推算：
 
-- `prompt_cache`：计时从主线程最后一次请求开始（取自 `turn.step`，没有时取 transcript 里主线程最后一条响应），时长按最后一次写缓存用的 TTL（写的是 1 小时档时为 `1h`，否则 `5m`）。`hit_ratio` 是整个会话里主线程输入中读缓存的部分所占的比例。
+- `prompt_cache`：会话有了第一条响应后，`warm`、`ttl` 和 `expires_at` 取自 Claude Code 自己的 `$.session.usage().promptCache`；在那之前，或在没有这项的旧版本上，计时从主线程最后一次请求开始（取自 `turn.step`，没有时取 transcript 里主线程最后一条响应），时长按最后一次写缓存用的 TTL（写的是 1 小时档时为 `1h`，否则 `5m`）。`hit_ratio` 是整个会话里主线程输入中读缓存的部分所占的比例。
 - `model_scoped`（按模型单独计的周额度，如 Fable 的）：mod API 和状态栏都不提供，所以从 Claude Code 自己缓存的用量接口结果读取，即 `.claude.json` 里的 `cachedUsageUtilization`（文件变化时才重读，超过一小时的数据不用，与 Claude Code 自己的读取方式一致）。不发任何请求。claude-hud 把它们和 5 小时、7 天额度画在一起，附带消耗速度。
 - `session_name`：transcript 里 `/rename` 起的标题，没有时用自动生成的标题，再没有时用 slug。
 - `workspace.repo`：从 `$.session.repo()` 的远程 URL 解析。
@@ -122,7 +122,7 @@ Claude Code 的状态栏 stdin 里有这些字段，mod API 没有，所以由 m
   - `✎` 一行任务摘要：第一轮之后以及每隔 `summaryEveryTurns` 轮，用 `$.model.fork` 分叉当前对话生成（命中提示词缓存）。transcript 里有未完成的任务清单时跳过（清单已经说明模型在做什么），旧的摘要这期间也先让开。
   - 用量预测（`showForecast`）：5 小时、7 天或按模型计的周额度在重置前会用完时，显示比重置早多久用完（如 `周限额 预计早于重置 1d2h 消耗完毕`，文案可用 `forecastFormat` 自定义）：5 小时额度在会话有 10 分钟读数后按最近一小时的速度算，周额度按本周期开始以来的速度算。
   - 距自动压缩还剩的 token（`距自动压缩 42k`）：上下文到达阈值的 `compactWarnPercent` 后显示。阈值取自 Claude Code 自己（`$.session.usage({ breakdown: 'summary' })`），上下文窗口变化时重新读取。
-  - 提示缓存过期（`缓存已过期，下条消息重写 120k`）：会话用过的缓存过期后，如果下一条消息要重新写入的上下文不少于 `coldCacheTokens`，显示这个量。
+  - 提示缓存过期（`缓存已过期，下条消息重写 120k`）：会话用过的缓存过期后，如果下一条消息要重新写入的上下文不少于 `coldCacheTokens`，显示这个量（Claude Code 给出 `recacheTokens` 时用它，否则用当前上下文总量）。
   - 上下文涨幅（`上一轮 +98k ▂▁█`）：上一轮让上下文至少涨了 `turnGrowthTokens` 时，显示涨了多少，后面是最近 8 轮涨幅的迷你柱状图（压缩那一轮按 0 计）。灵感来自 token-weather 的逐轮图表。
   - 今天所有会话的花费对比 `dailyBudgetUsd`，数据来自 claude-hud 的每日花费账本；到 80% 变黄，超出变红。
   - 近 7 天花费的迷你折线和连续使用天数（`showHistory`）；无论是否显示，花费都会在 mod 的存储里保留 60 天。

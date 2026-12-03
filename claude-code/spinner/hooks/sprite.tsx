@@ -10,10 +10,14 @@ const Sprite: ClientModule<SpriteProps, number> = (props, surface) => {
   const { Text } = surface.elements
   if (surface.state === undefined && !props.still) {
     let tick = 0
-    surface.every(SPRITE_MS, () => surface.setState(++tick))
+    // With nobody looking (another window has the focus) or less motion asked for, the frame rests.
+    surface.every(SPRITE_MS, () => {
+      if (surface.isWindowFocused === false || surface.isMotionReduced) return
+      surface.setState(++tick)
+    })
     surface.setState(0)
   }
-  const t = surface.state ?? 0
+  const t = surface.isMotionReduced ? 0 : (surface.state ?? 0)
   const theme = themeOf(props.theme)
   const frames = theme.sprite[poseOf(props.mode)]
   const width = Math.max(...frames.map(textWidth))

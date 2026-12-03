@@ -24,6 +24,8 @@ export const live = {
   sessionFile: undefined as string | undefined,
   bridgeSessionId: null as string | null,
   theme: THEMES[0]! as Theme,
+  /** The tokens the next request caches again when the cache is cold, as Claude Code counts them; null where it does not say. */
+  recacheTokens: null as number | null,
 }
 
 /** Columns claude-hud and the extras row may fill, leaving room for the theme's span effects. */

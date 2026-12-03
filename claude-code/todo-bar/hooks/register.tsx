@@ -9,7 +9,7 @@ import { addTask, bar, countAgent, countCall, elapsed, formatDuration, fromTodos
 import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
-import { createFold, isPickerOpen, stackAbove } from './kit/band'
+import { createFold, isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
 import { PLUMBING, createCalls, resultOf } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { persist, switchArg } from './kit/prefs'
@@ -50,6 +50,28 @@ const TICK_MS = 30_000
 const DONE = new Set(['completed', 'failed', 'killed'])
 /** Subagent rows under the running task; the rest are counted on one more. */
 const AGENT_ROWS = 3
+
+/** When an agent started, as Claude Code's list says (`startTime`), never ahead of `now`; `now` where it does not say. */
+function startOf(startTime: unknown, now: number): number {
+  return typeof startTime === 'number' && Number.isFinite(startTime) && startTime > 0 ? Math.min(startTime, now) : now
+}
+
+/** The subagents' tokens, read again from Claude Code's list as the band's clock ticks. */
+async function noteAgents($: EngineInterface): Promise<void> {
+  const listed = await $.agent.list().catch(() => null)
+  if (!listed) return
+  const tokens = new Map(listed.map(a => [a.id, a.tokenCount]))
+  const was = await read($, agents)
+  if (!was.some(a => typeof tokens.get(a.id) === 'number' && tokens.get(a.id) !== a.tokens)) return
+  await update($, agents, list => list.map(a => (typeof tokens.get(a.id) === 'number' ? { ...a, tokens: tokens.get(a.id) } : a)))
+}
+
+/** 812, 12.3k, 1.2M: a token count in a few cells. */
+function formatTokens(n: number): string {
+  if (n < 1000) return String(n)
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`
+  return `${(n / 1_000_000).toFixed(1)}M`
+}
 
 /** The kit's hold on this mod's store and `/config` rows. */
 function prefsOf($: EngineInterface): Prefs {
@@ -122,7 +144,9 @@ export const register: Register = (on, options) => {
       const now = await read($, board)
       const isBusy = now && now.doneAt === null && now.items.some(i => i.status === 'in_progress')
       if (fold.isFolded()) return
-      if (isBusy || (await read($, agents)).length > 0) {
+      const working = await read($, agents)
+      if (isBusy || working.length > 0) {
+        if (working.length > 0) await noteAgents($)
         const at = await $.clock.now()
         await update($, tick, () => at)
       }
@@ -142,11 +166,11 @@ export const register: Register = (on, options) => {
     const id = e.agent_id
     const at = spawning.findIndex(s => s.type === e.agent_type)
     const call = spawning.splice(at === -1 ? 0 : at, 1)[0]
-    const listed = call ? undefined : ((await $.agent.list().catch(() => null)) ?? []).find(a => a.id === id)
+    const listed = ((await $.agent.list().catch(() => null)) ?? []).find(a => a.id === id)
     const description = call?.description ?? (listed && listed.parentId === undefined && listed.spawnedBy === undefined ? listed.description : undefined)
     if (description === undefined) return done
     const now = await $.clock.now()
-    const agent = { id, title: oneLine(description) || e.agent_type, type: e.agent_type, startedAt: now, tool: null, calls: 0 }
+    const agent = { id, title: oneLine(description) || e.agent_type, type: e.agent_type, startedAt: startOf(listed?.startTime, now), tool: null, calls: 0 }
     await update($, agents, list => [...list.filter(a => a.id !== id), agent])
     const was = await read($, board)
     if (was && was.doneAt === null) {
@@ -264,6 +288,13 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The band's rows in one order, and a blank row between the transcript and the band,
+  // added by whichever mod's row is first (kit/band).
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const rows = bandOrder(e.props.rows)
+    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'todo-bar')
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // The desktop app draws the plan and the running tasks itself, beside the transcript.
     if (e.surface === 'desktop') return next(e)
@@ -378,6 +409,11 @@ function drawAgents(
         {a.tool ? (
           <Box flexShrink={0}>
             <Text dimColor>{a.tool}</Text>
+          </Box>
+        ) : null}
+        {a.tokens ? (
+          <Box flexShrink={0}>
+            <Text dimColor>{`${formatTokens(a.tokens)} tokens`}</Text>
           </Box>
         ) : null}
         {ran >= 60_000 ? (

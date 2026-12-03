@@ -107,7 +107,7 @@ The language follows `language` in claude-hud's config file (`en`, `zh-Hans`, `z
 
 Claude Code's statusline stdin carries these; the mod API does not, so the mod works them out:
 
-- `prompt_cache`: the clock restarts at the last main-thread request (from `turn.step`, else the last main-thread response in the transcript) and runs for the TTL the last cache write used (`1h` when it wrote the 1-hour tier, else `5m`). `hit_ratio` is cache-read input over all main-thread input, across the session.
+- `prompt_cache`: once the session has had a response, `warm`, `ttl` and `expires_at` come from Claude Code's own `$.session.usage().promptCache`. Before that, or on a build without it, the clock restarts at the last main-thread request (from `turn.step`, else the last main-thread response in the transcript) and runs for the TTL the last cache write used (`1h` when it wrote the 1-hour tier, else `5m`). `hit_ratio` is cache-read input over all main-thread input, across the session.
 - `model_scoped` (the model-scoped weekly limits, such as Fable's): neither the mod API nor the statusline carries them, so they come from Claude Code's own cache of its usage endpoint, `cachedUsageUtilization` in `.claude.json` (read again only when the file changes, nothing once it is over an hour old, as Claude Code's own reader). No request is made. claude-hud draws them beside the 5-hour and 7-day windows, with their pace.
 - `session_name`: the transcript's `/rename` title, else its generated title, else its slug.
 - `workspace.repo`: parsed from `$.session.repo()`'s remote URL.
@@ -122,7 +122,7 @@ Claude Code's statusline stdin carries these; the mod API does not, so the mod w
   - `✎` the task in one line: a `$.model.fork` of the conversation (served from the prompt cache) after the first turn and every `summaryEveryTurns` turns. Skipped while the transcript holds a task list with work left (the list already says what the model is doing), and an older line steps aside meanwhile.
   - Usage forecast (`showForecast`): how long before its reset the 5-hour, 7-day or a model-scoped weekly limit runs out, if it does (the wording set with `forecastFormat`): the 5-hour limit at the last hour's pace once the session has ten minutes of readings, the weekly ones at the rate since their window began.
   - Tokens left before auto-compaction (`距自动压缩 42k`), once the context is `compactWarnPercent` of the way there. The threshold is Claude Code's own (`$.session.usage({ breakdown: 'summary' })`), read again when the context window changes.
-  - Expired prompt cache (`缓存已过期，下条消息重写 120k`): once a cache the session used has expired, the context the next message writes to it again, when that is at least `coldCacheTokens`.
+  - Expired prompt cache (`缓存已过期，下条消息重写 120k`): once a cache the session used has expired, the context the next message writes to it again (Claude Code's `recacheTokens` where it says, else the context's size), when that is at least `coldCacheTokens`.
   - Context growth (`上一轮 +98k ▂▁█`): when the last turn grew the context by at least `turnGrowthTokens`, by how much, then a sparkline of the last 8 turns' growth (a compaction counts as none). Inspired by token-weather's per-turn chart.
   - Today's spend across sessions against `dailyBudgetUsd`, from claude-hud's daily-cost ledger; yellow from 80%, red past it.
   - The last 7 days' spend as a sparkline and the streak of days in use (`showHistory`); the spend is kept in the mod's store for 60 days either way.

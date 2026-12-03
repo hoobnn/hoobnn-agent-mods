@@ -5,7 +5,7 @@ import type { Node, Snapshot } from '../types'
 import { readConfig } from './config'
 import type { Config } from './config'
 import { m, setLang } from './i18n'
-import { isPickerOpen, stackAbove } from './kit/band'
+import { isPickerOpen, stackAbove, spaceBand, bandOrder } from './kit/band'
 import { createCalls } from './kit/calls'
 import { resolveLanguage } from './kit/lang'
 import { keptRows, migrateStore, persist, switchArg } from './kit/prefs'
@@ -223,6 +223,13 @@ export const register: Register = (on, options) => {
       if (call.tool === 'Bash' && !call.isDenied && TAILSCALE_CHANGE.test(String(call.input.command ?? ''))) void refreshNow(true)
     }
     return kept
+  })
+
+  // The band's rows in one order, and a blank row between the transcript and the band,
+  // added by whichever mod's row is first (kit/band).
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    const rows = bandOrder(e.props.rows)
+    return spaceBand($.ui.resolve(e), await next({ ...e, props: { ...e.props, rows } }), { ...e.props, rows }, e.surface, 'ts-band')
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

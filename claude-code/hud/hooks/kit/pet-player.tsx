@@ -21,7 +21,9 @@ const PetPlayer: ClientModule<DockPet, State> = (pet, surface) => {
     players.set(surface, player)
     const p = player
     // Ticks go on all the time; most of an idle loop repeats one frame, which costs no redraw.
+    // With nobody looking (another window has the focus) or less motion asked for, the pet rests.
     surface.every(pet.ms, () => {
+      if (surface.isWindowFocused === false || surface.isMotionReduced) return
       const was = frameAt(p.pet, p.t)
       p.t += 1
       const now = frameAt(p.pet, p.t)
@@ -34,7 +36,7 @@ const PetPlayer: ClientModule<DockPet, State> = (pet, surface) => {
   // A new pet (another state, a pat) plays from its first frame.
   if (player.pet.id !== pet.id) player.t = 0
   player.pet = pet
-  const rows = pet.frames[frameAt(pet, player.t)] ?? []
+  const rows = pet.frames[surface.isMotionReduced ? frameAt(pet, 0) : frameAt(pet, player.t)] ?? []
 
   return (
     <Box flexDirection="column">
