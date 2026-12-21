@@ -1,4 +1,4 @@
-// Renders the README previews of the band mods (ts-band, hitokoto, todo-bar,
+// Renders the README previews of the band mods (ts-band, hitokoto,
 // receipt) from what each one really draws: scripts/shots/<mod>.tsx runs as one
 // of the mod's tests and prints the tree its band returned, drawn here in a
 // terminal window like the spinner's shots.
@@ -35,28 +35,6 @@ type Scene = { out: string; title: string; lines: Line[] }
 
 const ASK: Line = [['> ', DIM], ['给 HUD 加一套 neon 主题，写好测试再发版', WHITE]]
 const SCENES: Record<string, Record<string, Scene>> = {
-  'todo-bar': {
-    preview: {
-      out: 'assets/preview.png',
-      title: 'claude — aurora-app',
-      lines: [
-        ASK, [],
-        [['⏺ ', WHITE], ['主题切换接好了，接着写测试。', WHITE]],
-        [['⏺ ', '#7ee787'], ['Write', WHITE], ['(tests/theme.test.ts)', DIM]],
-        [['  ⎿  ', DIM], ['Wrote 86 lines to tests/theme.test.ts', DIM]], [],
-        [['✻ ', ENGINE], ['Writing tests…', ENGINE], [' (4m 12s · ↓ 9.6k tokens)', DIM]], [],
-      ],
-    },
-    done: {
-      out: 'assets/done.png',
-      title: 'claude — aurora-app',
-      lines: [
-        ASK, [],
-        [['⏺ ', WHITE], ['发好了：neon 主题已合入，6 项任务全部完成。', WHITE]], [],
-        [['✻ Baked for 4m 12s', DIM]], [],
-      ],
-    },
-  },
   receipt: {
     preview: {
       out: 'assets/preview.png',

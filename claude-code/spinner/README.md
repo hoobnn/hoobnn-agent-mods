@@ -95,7 +95,7 @@ Claude 工作时，横条占主题的行数再加宠物一行；两轮之间只�
 
 ## 同系列 mod
 
-[hoobnn-agent-mods](../../README.md) 里还有状态栏 HUD（`hud`）、任务进度条（`todo-bar`）、回合回执（`receipt`）、Tailscale 节点状态（`ts-band`）和一言（`hitokoto`），可以搭配使用。
+[hoobnn-agent-mods](../../README.md) 里还有状态栏 HUD（`hud`）、回合回执（`receipt`）、Tailscale 节点状态（`ts-band`）和一言（`hitokoto`），可以搭配使用。
 
 ## 开发
 

@@ -99,7 +99,7 @@ The language follows `language` in claude-hud's config file (`en`, `zh-Hans`, `z
 
 ## More mods
 
-[hoobnn-agent-mods](../../README.en.md) also has a task progress bar (`todo-bar`), a turn receipt (`receipt`), spinner animations with a pet (`spinner`), a Tailscale node band (`ts-band`) and a Hitokoto quote band (`hitokoto`).
+[hoobnn-agent-mods](../../README.en.md) also has a turn receipt (`receipt`), spinner animations with a pet (`spinner`), a Tailscale node band (`ts-band`) and a Hitokoto quote band (`hitokoto`).
 
 ## Development
 

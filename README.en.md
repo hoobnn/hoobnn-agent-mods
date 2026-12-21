@@ -2,9 +2,9 @@
 
 # hoobnn-agent-mods
 
-Free, open-source mods for Claude Code: a statusline HUD, a task progress bar, a turn receipt, spinner animations and more.
+Free, open-source mods for Claude Code: a statusline HUD, a turn receipt, spinner animations and more.
 
-**hoobnn-agent-mods** is a Claude Code plugin marketplace with six mods: a statusline HUD ([claude-hud](https://github.com/jarrodwatts/claude-hud) rebuilt as a mod), a task progress bar, a turn receipt, spinner animations with a companion pet, Tailscale node status and a Hitokoto quote. Add it with `claude plugin marketplace add hoobnn/hoobnn-agent-mods`; every mod installs on its own. MIT license.
+**hoobnn-agent-mods** is a Claude Code plugin marketplace with five mods: a statusline HUD ([claude-hud](https://github.com/jarrodwatts/claude-hud) rebuilt as a mod), a turn receipt, spinner animations with a companion pet, Tailscale node status and a Hitokoto quote. Add it with `claude plugin marketplace add hoobnn/hoobnn-agent-mods`; every mod installs on its own. MIT license.
 
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
@@ -47,17 +47,16 @@ Every command, option and implementation detail is in [`claude-code/hud`](claude
 
 | Mod | What it does |
 | --- | --- |
-| [`todo-bar`](claude-code/todo-bar/README.en.md) | A task progress bar: the task running, how long it has run, how much is done and what its subagents are doing; reads the TodoWrite / Task tools' results, no tokens |
 | [`receipt`](claude-code/receipt/README.en.md) | A turn receipt: one row saying what the turn changed (files, lines), ran and how much failed, flagging code changed with no test run after it, with a pane that replays each edit's diff, plus an alert when Claude goes in circles; no tokens |
 | [`spinner`](claude-code/spinner/README.en.md) | Animations and a companion pet: pixel-art scenes (a shoot-em-up, Clawd, a dot-eater, a rainbow cat, a spectrum of the sound your Mac plays; 15 themes), a pet that follows what Claude does and levels up, and confetti when a turn ends |
 | [`ts-band`](claude-code/ts-band/README.en.md) | Tailscale node status: one small mark while every node is direct, the relayed or offline ones listed otherwise, with a toast when a node comes up or goes down |
 | [`hitokoto`](claude-code/hitokoto/README.en.md) | A [Hitokoto (一言)](https://hitokoto.cn) quote and its source above the prompt, refreshed on a timer, once a day, per session or per prompt |
 
-| `todo-bar` | `receipt` |
+| `receipt` | `ts-band` |
 | --- | --- |
-| ![todo-bar](claude-code/todo-bar/assets/preview.png) | ![receipt](claude-code/receipt/assets/preview.png) |
-| `ts-band` | `hitokoto` |
-| ![ts-band](claude-code/ts-band/assets/preview.png) | ![hitokoto](claude-code/hitokoto/assets/preview.png) |
+| ![receipt](claude-code/receipt/assets/preview.png) | ![ts-band](claude-code/ts-band/assets/preview.png) |
+| `hitokoto` | |
+| ![hitokoto](claude-code/hitokoto/assets/preview.png) | |
 
 `spinner` (the `clawd` theme through a turn, the companion's bubble following the tools, then the finale; every theme's GIF is in [`claude-code/spinner`](claude-code/spinner/README.en.md)):
 
@@ -72,7 +71,6 @@ Add this repo's marketplace, then install the mods you want; each installs on it
 ```sh
 claude plugin marketplace add hoobnn/hoobnn-agent-mods
 claude plugin install hud@hoobnn-agent-mods
-claude plugin install todo-bar@hoobnn-agent-mods
 claude plugin install receipt@hoobnn-agent-mods
 claude plugin install spinner@hoobnn-agent-mods
 claude plugin install ts-band@hoobnn-agent-mods
@@ -94,13 +92,13 @@ claude plugin uninstall <mod>@hoobnn-agent-mods
 
 ## Usage
 
-Options (`hud`'s `position`, `theme`, `dailyBudgetUsd` and `summaryEveryTurns`, `ts-band`'s `nodes` and `hideOffline`, `hitokoto`'s `refreshMode` and `categories`, `spinner`'s `theme`, `stage`, `celebrate` and `companion`, …) are rows in `/config`, or `pluginConfigs` in `~/.claude/settings.json`. `/config` is the one place a mod's settings live: what a slash command changes (`/hud theme neon`, `/ts off`, `/spinner stage off`) it writes there, and every mod has a `visible` row that `/hud`, `/ts`, `/hitokoto`, `/spinner`, `/todos` and `/receipt` `off` / `on` set. Each mod's folder has its own README with the details.
+Options (`hud`'s `position`, `theme`, `dailyBudgetUsd` and `summaryEveryTurns`, `ts-band`'s `nodes` and `hideOffline`, `hitokoto`'s `refreshMode` and `categories`, `spinner`'s `theme`, `stage`, `celebrate` and `companion`, …) are rows in `/config`, or `pluginConfigs` in `~/.claude/settings.json`. `/config` is the one place a mod's settings live: what a slash command changes (`/hud theme neon`, `/ts off`, `/spinner stage off`) it writes there, and every mod has a `visible` row that `/hud`, `/ts`, `/hitokoto`, `/spinner` and `/receipt` `off` / `on` set. Each mod's folder has its own README with the details.
 
-All the mods speak English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Brazilian Portuguese and Russian. `hud` follows `language` in claude-hud's config; `ts-band`, `hitokoto`, `spinner`, `todo-bar` and `receipt` each have a `language` option whose default, `auto`, follows Claude Code's `language` setting, then the system locale, then English.
+All the mods speak English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Brazilian Portuguese and Russian. `hud` follows `language` in claude-hud's config; `ts-band`, `hitokoto`, `spinner` and `receipt` each have a `language` option whose default, `auto`, follows Claude Code's `language` setting, then the system locale, then English.
 
 ## Repository layout
 
-The six Claude Code mods live in `claude-code/`. Extensions for other coding-agent harnesses go in one folder per harness; for now `pi/` and `deepseek/` hold only a README and no extensions yet.
+The five Claude Code mods live in `claude-code/`. Extensions for other coding-agent harnesses go in one folder per harness; for now `pi/` and `deepseek/` hold only a README and no extensions yet.
 
 | Folder | Harness | What goes there |
 | --- | --- | --- |
@@ -118,7 +116,7 @@ The six Claude Code mods live in `claude-code/`. Extensions for other coding-age
 - `scripts/check.sh` checks the kit copies, then validates, tests and type-checks every mod, and prints each mod's reach as [awesome-claude-code-mods](https://github.com/karanb192/awesome-claude-code-mods) grades it (L0 draws, L1 reads, L2 writes or runs, L3 network); a mod past its level in `scripts/reach.txt` fails. The mod API is early access, so run it after a Claude Code update too. `tsc` needs the types Claude Code puts in `.claude-plugin/types/` the first time it loads the mod.
 - Release with `scripts/release.sh <mod>@<version> ...`: it bumps `plugin.json` and `marketplace.json`, commits `🔖 chore(release)`, and tags each mod `<mod>--v<version>`; then `git push --follow-tags`. `scripts/check.sh` fails when a mod's current version has no tag.
 - `bun scripts/spinner-shots.ts` renders `spinner`'s GIFs and stills again from its own frame tables (needs ffmpeg and Playwright's Chromium).
-- `bun scripts/mod-shots.ts [<mod> ...]` renders the previews of `ts-band`, `hitokoto`, `todo-bar` and `receipt` again: it drops `scripts/shots/<mod>.tsx` into the mod's `tests/` for one run, takes the tree the band really drew, and shoots it in a terminal window (needs Playwright's Chromium).
+- `bun scripts/mod-shots.ts [<mod> ...]` renders the previews of `ts-band`, `hitokoto` and `receipt` again: it drops `scripts/shots/<mod>.tsx` into the mod's `tests/` for one run, takes the tree the band really drew, and shoots it in a terminal window (needs Playwright's Chromium).
 - Release: bump `version` in the mod's `plugin.json` and its entry in `.claude-plugin/marketplace.json`, commit, then `claude plugin tag claude-code/<mod> --push` (tags look like `<mod>--v<version>`). Installs pick it up with the commands under Update.
 
 ## FAQ
@@ -129,9 +127,11 @@ The six Claude Code mods live in `claude-code/`. Extensions for other coding-age
 
 **How does `hud` relate to claude-hud?** It ships claude-hud's source and reuses an existing claude-hud config (`~/.claude/plugins/claude-hud/config.json`). The difference is that it draws as a mod above or below the prompt and adds quota alerts, a usage forecast, a daily budget, a task summary, a detail pane and twelve themes. If you only want the classic `statusLine` approach, use [claude-hud](https://github.com/jarrodwatts/claude-hud) itself.
 
-**Does anything send my data somewhere?** By the reach levels in `scripts/reach.txt`, only `hitokoto` uses the network (it fetches a quote from hitokoto.cn); the other mods do not. `ts-band` runs `tailscale status` locally. `hud`'s task summary forks the conversation off the prompt cache and uses a few tokens; set `summaryEveryTurns` to 0 to turn it off. `todo-bar` and `receipt` read existing tool results and use no tokens.
+**Does anything send my data somewhere?** By the reach levels in `scripts/reach.txt`, only `hitokoto` uses the network (it fetches a quote from hitokoto.cn); the other mods do not. `ts-band` runs `tailscale status` locally. `hud`'s task summary forks the conversation off the prompt cache and uses a few tokens; set `summaryEveryTurns` to 0 to turn it off. `receipt` reads existing tool results and uses no tokens.
 
 **Installed, but nothing shows?** Run `claude plugin list` to check the mod is enabled, then check that its `visible` row in `/config` is on (`/hud on`, `/ts on` and the like also turn it on). The mod API is early access, so if a Claude Code update breaks a mod, update the mod to its latest version and try again.
+
+**Where did `todo-bar` go?** It is no longer maintained. Claude Code itself shows the task list (`Ctrl+T`) and the subagents at work (type, task, time, tokens), and newer models no longer get the task list tools by default (`CLAUDE_CODE_ENABLE_TODO_TOOLS=1` brings them back). If you have it installed: `claude plugin uninstall todo-bar@hoobnn-agent-mods`.
 
 **How do I change the theme and options?** `/hud theme` switches the theme; every option is a row in `/config` or lives under `pluginConfigs` in `~/.claude/settings.json`. See Usage above.
 

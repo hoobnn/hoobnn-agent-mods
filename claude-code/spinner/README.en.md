@@ -95,7 +95,7 @@ While Claude works, the band takes the theme's rows plus one for the companion; 
 
 ## More mods
 
-[hoobnn-agent-mods](../../README.en.md) also has a statusline HUD (`hud`), a task progress bar (`todo-bar`), a turn receipt (`receipt`), a Tailscale node band (`ts-band`) and a Hitokoto quote band (`hitokoto`).
+[hoobnn-agent-mods](../../README.en.md) also has a statusline HUD (`hud`), a turn receipt (`receipt`), a Tailscale node band (`ts-band`) and a Hitokoto quote band (`hitokoto`).
 
 ## Development
 

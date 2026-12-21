@@ -2,9 +2,9 @@
 
 # hoobnn-agent-mods
 
-免费开源的 Claude Code 插件（mod）合集：状态栏 HUD、任务进度条、回合回执、运行动画等。
+免费开源的 Claude Code 插件（mod）合集：状态栏 HUD、回合回执、运行动画等。
 
-**hoobnn-agent-mods** 是一个 Claude Code 插件市场（marketplace），收录 6 个 mod：状态栏 HUD（[claude-hud](https://github.com/jarrodwatts/claude-hud) 的 mod 版）、任务进度条、回合回执、运行动画与宠物、Tailscale 节点状态、一言。用 `claude plugin marketplace add hoobnn/hoobnn-agent-mods` 添加后，每个 mod 都可单独安装，MIT 许可。
+**hoobnn-agent-mods** 是一个 Claude Code 插件市场（marketplace），收录 5 个 mod：状态栏 HUD（[claude-hud](https://github.com/jarrodwatts/claude-hud) 的 mod 版）、回合回执、运行动画与宠物、Tailscale 节点状态、一言。用 `claude plugin marketplace add hoobnn/hoobnn-agent-mods` 添加后，每个 mod 都可单独安装，MIT 许可。
 
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
@@ -47,17 +47,16 @@ claude plugin install hud@hoobnn-agent-mods
 
 | Mod | 作用 |
 | --- | --- |
-| [`todo-bar`](claude-code/todo-bar) | 任务进度条：显示当前任务、已用时长、完成进度以及各子代理的工作内容；仅读取 TodoWrite / Task 工具的结果，不消耗 token |
 | [`receipt`](claude-code/receipt) | 回合回执：每轮结束后用一行汇总改动的文件数、增删行数、执行的命令数和失败数，标出改了代码但未运行测试的情况，并可逐处回放每次改动的 diff；Claude 陷入重复操作时发出提醒，不消耗 token |
 | [`spinner`](claude-code/spinner) | 运行动画与宠物伴侣：像素风动画场景（雷霆战机、Clawd、吃豆人、彩虹猫、系统音频频谱等 15 套主题），宠物随 Claude 的操作变换姿态并可升级，每轮结束时播放彩带动画 |
 | [`ts-band`](claude-code/ts-band) | Tailscale 节点状态：所有节点直连时仅显示一个小标记，有节点经中继连接或离线时才列出，节点上线或掉线时弹出提示 |
 | [`hitokoto`](claude-code/hitokoto) | 在输入框上方显示一句[一言](https://hitokoto.cn)及出处，支持定时、每日、每个会话或每条消息刷新 |
 
-| `todo-bar` | `receipt` |
+| `receipt` | `ts-band` |
 | --- | --- |
-| ![todo-bar 任务进度条](claude-code/todo-bar/assets/preview.png) | ![receipt 回合回执](claude-code/receipt/assets/preview.png) |
-| `ts-band` | `hitokoto` |
-| ![ts-band Tailscale 节点状态](claude-code/ts-band/assets/preview.png) | ![hitokoto 一言](claude-code/hitokoto/assets/preview.png) |
+| ![receipt 回合回执](claude-code/receipt/assets/preview.png) | ![ts-band Tailscale 节点状态](claude-code/ts-band/assets/preview.png) |
+| `hitokoto` | |
+| ![hitokoto 一言](claude-code/hitokoto/assets/preview.png) | |
 
 `spinner`（`clawd` 主题跑完一轮，宠物伴侣的气泡跟着工具变化，最后放庆祝动画；15 套主题的动图见 [`claude-code/spinner`](claude-code/spinner)）：
 
@@ -72,7 +71,6 @@ claude plugin install hud@hoobnn-agent-mods
 ```sh
 claude plugin marketplace add hoobnn/hoobnn-agent-mods
 claude plugin install hud@hoobnn-agent-mods
-claude plugin install todo-bar@hoobnn-agent-mods
 claude plugin install receipt@hoobnn-agent-mods
 claude plugin install spinner@hoobnn-agent-mods
 claude plugin install ts-band@hoobnn-agent-mods
@@ -94,13 +92,13 @@ claude plugin uninstall <mod>@hoobnn-agent-mods
 
 ## 使用
 
-选项（`hud` 的 `position`、`theme`、`dailyBudgetUsd`、`summaryEveryTurns`，`ts-band` 的 `nodes`、`hideOffline`，`hitokoto` 的 `refreshMode`、`categories`，`spinner` 的 `theme`、`stage`、`celebrate`、`companion` 等）都能在 `/config` 里改，也可以写在 `~/.claude/settings.json` 的 `pluginConfigs` 里。所有 mod 设置统一保存在 `/config`，斜杠命令修改的设置（`/hud theme neon`、`/ts off`、`/spinner stage off`）也会写回这里；每个 mod 都有 `visible` 选项，`/hud`、`/ts`、`/hitokoto`、`/spinner`、`/todos`、`/receipt` 的 `off` / `on` 改的就是它。每个 mod 的完整说明见各自目录下的 README。
+选项（`hud` 的 `position`、`theme`、`dailyBudgetUsd`、`summaryEveryTurns`，`ts-band` 的 `nodes`、`hideOffline`，`hitokoto` 的 `refreshMode`、`categories`，`spinner` 的 `theme`、`stage`、`celebrate`、`companion` 等）都能在 `/config` 里改，也可以写在 `~/.claude/settings.json` 的 `pluginConfigs` 里。所有 mod 设置统一保存在 `/config`，斜杠命令修改的设置（`/hud theme neon`、`/ts off`、`/spinner stage off`）也会写回这里；每个 mod 都有 `visible` 选项，`/hud`、`/ts`、`/hitokoto`、`/spinner`、`/receipt` 的 `off` / `on` 改的就是它。每个 mod 的完整说明见各自目录下的 README。
 
-这些 mod 都支持英语、简体中文、繁体中文、日语、韩语、西班牙语、法语、德语、巴西葡萄牙语和俄语。`hud` 跟随 claude-hud 配置里的 `language`；`ts-band`、`hitokoto`、`spinner`、`todo-bar` 和 `receipt` 有各自的 `language` 选项，默认 `auto`，依次跟随 Claude Code 的 `language` 设置、系统语言环境，都没有时用英语。
+这些 mod 都支持英语、简体中文、繁体中文、日语、韩语、西班牙语、法语、德语、巴西葡萄牙语和俄语。`hud` 跟随 claude-hud 配置里的 `language`；`ts-band`、`hitokoto`、`spinner` 和 `receipt` 有各自的 `language` 选项，默认 `auto`，依次跟随 Claude Code 的 `language` 设置、系统语言环境，都没有时用英语。
 
 ## 仓库结构
 
-Claude Code 的六个 mod 放在 `claude-code/`。其他编程 Agent 工具的扩展按工具分目录存放，目前 `pi/` 和 `deepseek/` 只有说明文件，还没有收录扩展。
+Claude Code 的五个 mod 放在 `claude-code/`。其他编程 Agent 工具的扩展按工具分目录存放，目前 `pi/` 和 `deepseek/` 只有说明文件，还没有收录扩展。
 
 | 目录 | 对应工具 | 放什么 |
 | --- | --- | --- |
@@ -118,7 +116,7 @@ Claude Code 的六个 mod 放在 `claude-code/`。其他编程 Agent 工具的�
 - `scripts/check.sh` 先检查 kit 副本，再校验、测试并类型检查所有 mod，并按 [awesome-claude-code-mods](https://github.com/karanb192/awesome-claude-code-mods) 的规则列出每个 mod 的触及范围（L0 只绘制、L1 读取、L2 写入或运行、L3 联网）；超过 `scripts/reach.txt` 里给它定的等级就报错。mod API 还在早期阶段，Claude Code 升级后也跑一遍。`tsc` 需要的类型文件由 Claude Code 在第一次加载 mod 时放进 `.claude-plugin/types/`。
 - 发版用 `scripts/release.sh <mod>@<版本> ...`：改 `plugin.json` 和 `marketplace.json` 里的版本号，提交 `🔖 chore(release)`，并给每个 mod 打 `<mod>--v<版本>` 的 tag，再 `git push --follow-tags`。当前版本没有对应 tag 时 `scripts/check.sh` 会报错。
 - `bun scripts/spinner-shots.ts` 用 `spinner` 自己的帧表重新渲染它的 GIF 和静态图（需要 ffmpeg 和 Playwright 的 Chromium）。
-- `bun scripts/mod-shots.ts [<mod> ...]` 重新渲染 `ts-band`、`hitokoto`、`todo-bar`、`receipt` 的预览图：把 `scripts/shots/<mod>.tsx` 临时放进该 mod 的 `tests/` 跑一遍，取出横条真实画出的元素树，再套上终端窗口截图（需要 Playwright 的 Chromium）。
+- `bun scripts/mod-shots.ts [<mod> ...]` 重新渲染 `ts-band`、`hitokoto`、`receipt` 的预览图：把 `scripts/shots/<mod>.tsx` 临时放进该 mod 的 `tests/` 跑一遍，取出横条真实画出的元素树，再套上终端窗口截图（需要 Playwright 的 Chromium）。
 - 发布：把 mod 的 `plugin.json` 和 `.claude-plugin/marketplace.json` 里对应条目的 `version` 改掉，提交，然后执行 `claude plugin tag claude-code/<mod> --push`（tag 格式是 `<mod>--v<version>`）。已安装的用户按「更新」一节的命令升级。
 
 ## 常见问题
@@ -129,9 +127,11 @@ Claude Code 的六个 mod 放在 `claude-code/`。其他编程 Agent 工具的�
 
 **和 claude-hud 是什么关系？** `hud` 带着 claude-hud 的源码，已有的 claude-hud 配置（`~/.claude/plugins/claude-hud/config.json`）会直接沿用；区别是它作为 mod 画在输入框上方或下方，并多了额度预警、耗尽预测、每日预算、任务摘要、详情面板和 12 套主题。只想要传统 `statusLine` 方案，直接用 [claude-hud](https://github.com/jarrodwatts/claude-hud) 即可。
 
-**会把我的数据发到哪里吗？** 按 `scripts/reach.txt` 的分级，只有 `hitokoto` 会联网（请求 hitokoto.cn 取一句话），其余 mod 都不联网。`ts-band` 会在本机运行 `tailscale status`。`hud` 的任务摘要会在提示缓存上分叉一次对话来生成，会用掉少量 token，把 `summaryEveryTurns` 设为 0 即可关闭；`todo-bar`、`receipt` 只读已有的调用结果，不消耗 token。
+**会把我的数据发到哪里吗？** 按 `scripts/reach.txt` 的分级，只有 `hitokoto` 会联网（请求 hitokoto.cn 取一句话），其余 mod 都不联网。`ts-band` 会在本机运行 `tailscale status`。`hud` 的任务摘要会在提示缓存上分叉一次对话来生成，会用掉少量 token，把 `summaryEveryTurns` 设为 0 即可关闭；`receipt` 只读已有的调用结果，不消耗 token。
 
 **装好了但没有显示怎么办？** 先 `claude plugin list` 确认已启用，再看 `/config` 里该 mod 的 `visible` 是否为开（`/hud on`、`/ts on` 等同样可以打开）。mod API 还在早期阶段，Claude Code 升级后若失效，可更新到最新的 mod 版本再试。
+
+**`todo-bar` 去哪了？** 已停止维护。Claude Code 自己会显示任务清单（`Ctrl+T`）和运行中的子代理（类型、任务、耗时、token），而且新模型默认不再提供任务清单工具（要恢复可设 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`）。已安装的可以用 `claude plugin uninstall todo-bar@hoobnn-agent-mods` 卸载。
 
 **怎么改主题和选项？** `/hud theme` 切主题，所有选项都在 `/config` 里，或写进 `~/.claude/settings.json` 的 `pluginConfigs`；见上面的「使用」。
 

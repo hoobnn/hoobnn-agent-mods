@@ -51,7 +51,7 @@ claude plugin install ts-band@hoobnn-agent-mods
 
 ## 同系列 mod
 
-[hoobnn-agent-mods](../../README.md) 里还有状态栏 HUD（`hud`）、任务进度条（`todo-bar`）、回合回执（`receipt`）、运行动画和宠物（`spinner`）和一言（`hitokoto`），可以搭配使用。
+[hoobnn-agent-mods](../../README.md) 里还有状态栏 HUD（`hud`）、回合回执（`receipt`）、运行动画和宠物（`spinner`）和一言（`hitokoto`），可以搭配使用。
 
 ## 开发
 

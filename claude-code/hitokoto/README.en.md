@@ -48,7 +48,7 @@ Set them in `/config`, or under `pluginConfigs` in `~/.claude/settings.json`:
 
 ## More mods
 
-[hoobnn-agent-mods](../../README.en.md) also has a statusline HUD (`hud`), a task progress bar (`todo-bar`), a turn receipt (`receipt`), spinner animations with a pet (`spinner`) and a Tailscale node band (`ts-band`).
+[hoobnn-agent-mods](../../README.en.md) also has a statusline HUD (`hud`), a turn receipt (`receipt`), spinner animations with a pet (`spinner`) and a Tailscale node band (`ts-band`).
 
 ## Development
 
