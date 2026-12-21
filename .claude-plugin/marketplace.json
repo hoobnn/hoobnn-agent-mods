@@ -13,7 +13,7 @@
       "name": "hud",
       "source": "./claude-code/hud",
       "description": "claude-hud 0.13.1 as a Claude Code mod (statusline HUD): model, project, git, context, usage, tools, agents and todos, below or above the prompt, plus alerts, budget, history, a task summary, a detail pane and switchable themes",
-      "version": "0.20.2",
+      "version": "0.21.0",
       "category": "monitoring",
       "tags": [
         "hud",
@@ -50,7 +50,7 @@
       "name": "spinner",
       "source": "./claude-code/spinner",
       "description": "Animations and a companion pet while the model works: a mascot beside the spinner, a scene above the prompt (a shoot-em-up, Clawd, pixel homages and more), a finale and a pet that levels up, in fifteen themes, one of them a visualizer of the sound the computer plays",
-      "version": "0.13.2",
+      "version": "0.14.0",
       "category": "productivity",
       "tags": [
         "spinner",
@@ -63,7 +63,7 @@
       "name": "receipt",
       "source": "./claude-code/receipt",
       "description": "What each turn did, in a band above the prompt once it ends: files and lines changed, commands and failures, reads, subagents; a toast when the model goes in circles. No tool, no prompt, no tokens",
-      "version": "0.5.2",
+      "version": "0.6.0",
       "category": "monitoring",
       "tags": [
         "receipt",
