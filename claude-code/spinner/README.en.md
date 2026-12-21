@@ -91,7 +91,7 @@ Set them in `/config`, or under `pluginConfigs` in `~/.claude/settings.json`:
 
 `auto` follows Claude Code's `language` setting, then the system locale, then English.
 
-While Claude works, the band takes the theme's rows plus one for the companion; between turns, one row. When room runs short the scene steps aside and the companion stays; under three rows or 60 columns the companion shrinks to one row (the mascot, its bubble and its level). The mascot, the stage and the companion draw in the terminal and the desktop app; elsewhere Claude Code's own spinner shows unchanged. The desktop app sets its text rows apart, so half-block pixels don't join there: the companion always takes one row, and the scenes drawn in blocks (clawd, thunder, chomp, sparky, bluecat, nyan, neon, audio) are left out.
+While Claude works, the band takes the theme's rows plus one for the companion; between turns, one row. Scroll back through the conversation and the animation rests on one frame until you return to the bottom. When room runs short the scene steps aside and the companion stays; under three rows or 60 columns the companion shrinks to one row (the mascot, its bubble and its level). The mascot, the stage and the companion draw in the terminal and the desktop app; elsewhere Claude Code's own spinner shows unchanged. The desktop app sets its text rows apart, so half-block pixels don't join there: the companion always takes one row, and the scenes drawn in blocks (clawd, thunder, chomp, sparky, bluecat, nyan, neon, audio) are left out.
 
 ## More mods
 

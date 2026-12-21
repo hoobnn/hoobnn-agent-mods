@@ -87,8 +87,8 @@ export function labelOf(call: Pick<Call, 'tool' | 'input'>, cwd: string): string
 }
 
 /**
- * Whether a shell command only reads, by its words: the session no longer says
- * so (it did on `tool.call`, which keeps Code Mode off), so a command this list
+ * Whether a shell command only reads, by its words: the conversation's rows do
+ * not say so, so a command this list
  * does not know counts as one that changed something.
  */
 export function isReadOnlyCommand(command: string): boolean {

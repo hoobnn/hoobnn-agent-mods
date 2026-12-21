@@ -211,7 +211,7 @@ export const register: Register = (on, options) => {
   })
 
   // Claude ran `tailscale up`, `down`, `switch`…: the band shows what it did at once.
-  // Read from the conversation's rows, not `tool.call`, which would keep Code Mode off.
+  // Read from the conversation's rows: a `tool.call` hook would stand in every command's way.
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const kept = await next(e)
     calls.started(e, 0)

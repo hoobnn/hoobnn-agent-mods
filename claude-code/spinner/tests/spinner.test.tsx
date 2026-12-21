@@ -350,6 +350,11 @@ test('a collapsed band holds one still frame, and animates again once expanded',
   const first = await drawn(ui, 'work')
   await ui.advance(STAGE_MS * 5)
   expect(await drawn(ui, 'work')).not.toBe(first)
+  // Scrolled back in the transcript, the band rests the same way.
+  await ui.redraw({ ...BAND.props, view: { isScrolledBack: true } })
+  const resting = await drawn(ui, 'work-folded')
+  await ui.advance(STAGE_MS * 5)
+  expect(await drawn(ui, 'work-folded')).toBe(resting)
   await ui.unmount()
 })
 
@@ -388,6 +393,8 @@ test('in Code Mode a Poll waiting on a script says what the script runs', async 
   // The script is dispatched at once, then the model waits on it.
   await use($, 's1', 'REPL', { code: 'await $`ls`', description: '跑测试' })
   await reply($, 's1', 'REPL', 'ok')
+  // A subagent the script starts begins a turn of its own: the script is still what the main one waits on.
+  await $.turn.start({ text: 'sub', turnId: 'a1', agentId: 'agent-1' })
   await use($, 'p1', 'Poll', {})
   await clock.settle()
   let ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
@@ -405,13 +412,13 @@ test('in Code Mode a Poll waiting on a script says what the script runs', async 
   expect(await said(ui)).not.toContain('跑测试')
   await ui.unmount()
 
-  // A new turn's Poll waits on no script of this one; a script with no description is one all the same.
+  // A new turn's Poll waits on no script of this one: nothing to say. A script with no description is one all the same.
   await $.turn.complete(DONE)
   await $.turn.start({ text: 'again', turnId: 't2' })
   await use($, 'p2', 'Poll', {})
   await clock.settle()
   ui = await $.ui.mount({ plugin: 'spinner', surface: 'terminal', ...BAND })
-  expect(await said(ui)).toContain('Poll')
+  expect(await said(ui)).not.toContain('Poll')
   await ui.unmount()
   await reply($, 'p2', 'Poll', 'ok')
   await use($, 's3', 'REPL', { code: 'await $`ls`' })

@@ -710,6 +710,6 @@ export function summaryPrompt(lang: CanonicalLanguage = language()): string {
   const budget = isCjk(lang) ? 'at most 25 characters' : 'at most 8 words'
   return (
     `In ${m('summary.language', {}, lang)}, state in one line (${budget}) the task this session is working on right now. ` +
-    'Output only that line: no quotes, no prefix, no closing punctuation.'
+    'Answer straight away, without thinking it over or using a tool. Output only that line: no quotes, no prefix, no closing punctuation.'
   )
 }

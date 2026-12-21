@@ -133,8 +133,10 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Only the main loop raises turn.start: a new receipt, and the last one leaves the band.
+  // The main loop's turn: a new receipt, and the last one leaves the band. A subagent's run
+  // raises turn.start too, and counts on the turn that started it.
   on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     const now = await $.clock.now()
     await update($, receipt, () => newReceipt(e.turnId, now))
     await update($, watch, () => NO_WATCH)
@@ -143,7 +145,7 @@ export const register: Register = (on, options) => {
   })
 
   // Every call of the turn once it has run, its subagents' included; a refused call did nothing.
-  // Read from the conversation's rows (kit/calls), not `tool.call`, which would keep Code Mode off.
+  // Read from the conversation's rows (kit/calls): a `tool.call` hook would stand in every call's way.
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const kept = await next(e)
     calls.started(e, 0)

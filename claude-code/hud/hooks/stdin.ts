@@ -34,9 +34,12 @@ export type SessionApi = {
     settings: Record<string, unknown>
     step: StepInfo
     repo: SessionRepo | null
+    /** The window the context is measured against: auto-compaction's, or the model's when it is off. */
+    compactWindow: number
+    /** The main conversation's transcript; empty where the session keeps none. */
+    transcriptPath: string
   }>
   remotes: () => Promise<Remote[]>
-  exists: (path: string) => Promise<boolean>
 }
 
 type ModelScoped = NonNullable<StdinData['model_scoped']>[number]
@@ -127,29 +130,18 @@ export function modelDisplayName(id: string): string {
   return isLong ? `${name} (1M context)` : name
 }
 
-function projectSlug(dir: string): string {
-  return dir.replace(/[^a-zA-Z0-9]/g, '-')
-}
-
 export function claudeConfigDir(): string {
   const dir = processShim.env.CLAUDE_CONFIG_DIR?.trim()
   return dir ? slashPath(dir) : `${sysinfo.home === '/' ? '' : sysinfo.home}/.claude`
 }
 
-async function findTranscript(io: Io, session: SessionApi, id: string, dirs: string[]): Promise<string | undefined> {
-  const configDir = claudeConfigDir()
-  for (const dir of dirs) {
-    const candidate = `${configDir}/projects/${projectSlug(dir)}/${id}.jsonl`
-    if (await session.exists(candidate).catch(() => false)) return candidate
-  }
-  // Every project folder, as `find -maxdepth 2` would: listed through `$`, so Windows finds it too.
-  const projects = `${configDir}/projects`
-  for (const entry of await io.list(projects).catch(() => [])) {
-    if (entry.kind !== 'dir') continue
-    const files = await io.list(`${projects}/${entry.name}`).catch(() => [])
-    if (files.some(f => f.name === `${id}.jsonl`)) return `${projects}/${entry.name}/${id}.jsonl`
-  }
-  return undefined
+/**
+ * How full the context is, 0 to 100, against `window` (auto-compaction's, else the model's), as
+ * `/context` and the status line count it: the engine's own percent is always of the model's.
+ */
+export function contextPercent(context: { tokens?: number; window: number; percent?: number }, window: number): number | undefined {
+  if (context.tokens === undefined || window <= 0 || window >= context.window) return context.percent
+  return Math.min(100, Math.round((context.tokens / window) * 100))
 }
 
 async function gitWorktree(io: Io, cwd: string): Promise<string | undefined> {
@@ -202,13 +194,9 @@ export function promptCacheOf(
 }
 
 export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData> {
-  const { id, cwd, root, model: sessionModel, usage, version, settings, step, repo } = await session.info()
+  const { id, cwd, root, model: sessionModel, usage, version, settings, step, repo, compactWindow, transcriptPath } = await session.info()
   processShim.cwdPath = cwd
-  // Looked up once per session id: /clear starts a new transcript with no session.start.
-  if (live.transcriptFor !== id || !live.transcriptPath) {
-    live.transcriptPath = await findTranscript(io, session, id, [root, cwd])
-    live.transcriptFor = live.transcriptPath ? id : undefined
-  }
+  live.transcriptPath = transcriptPath ? slashPath(transcriptPath) : undefined
   if (live.transcriptPath) {
     const size = await io.stat(live.transcriptPath).then(stat => stat.size, () => 0)
     await pullTranscript(live.transcriptPath, size)
@@ -222,7 +210,7 @@ export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData
   // What the next request writes again once the cache is cold, where Claude Code says.
   live.recacheTokens = usage.promptCache?.recacheTokens ?? null
   const modelId = step.model ?? sessionModel
-  const percent = usage.context.percent
+  const percent = contextPercent(usage.context, compactWindow)
   const window = (kind: string) => {
     const limit = usage.rateLimits.find(r => r.kind === kind)
     return limit ? { used_percentage: limit.percentUsed, resets_at: epochSeconds(limit.resetsAt) } : null
@@ -266,7 +254,7 @@ export async function buildStdin(io: Io, session: SessionApi): Promise<StdinData
     output_style: typeof outputStyle === 'string' ? { name: outputStyle } : undefined,
     model: { id: modelId, display_name: modelDisplayName(modelId) },
     context_window: {
-      context_window_size: usage.context.window,
+      context_window_size: compactWindow,
       total_input_tokens: usage.context.tokens ?? null,
       total_output_tokens: null,
       current_usage: currentUsage,

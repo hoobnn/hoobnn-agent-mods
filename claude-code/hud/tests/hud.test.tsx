@@ -53,6 +53,8 @@ const FILES: Record<string, string> = {
 const DIRS = new Set([HOME, `${HOME}/.claude`, `${HOME}/.claude/sessions`, CWD])
 
 let contextPercent = 23
+// What `$.session.usage({ breakdown })` says of auto-compaction; null: no breakdown.
+let compact: { rawMaxTokens: number; isAutoCompactEnabled: boolean; autoCompactThreshold?: number } | null = null
 // Each command's description, as the mod registered it.
 const registered: string[] = []
 // The /config rows the plugin wrote, as `[key, value]`.
@@ -111,11 +113,12 @@ function host(on: On, stored: Record<string, unknown> | null = {}) {
   on('session.usage', () => ({
     value: {
       startedAt: Date.parse('2026-10-02T06:00:00Z'),
-      context: { tokens: 45_000, window: 200_000, percent: contextPercent },
+      context: { tokens: 45_000, window: 200_000, percent: contextPercent, ...(compact ? { breakdown: compact as never } : {}) },
       rateLimits: [{ kind: 'five_hour', percentUsed: 25, resetsAt: '2026-10-02T09:00:00Z' }],
       cost: { usd: 1.23 },
     },
   }))
+  on('session.info', () => ({ value: { transcriptPath: TRANSCRIPT } }))
   on('session.version', () => ({ value: { version: '2.1.287', base: '2.1.287', builtAt: '2026-10-01T00:00:00Z' } }))
   on('settings.read', () => ({ value: {} }))
   on('command.register', ($, e) => {
@@ -937,6 +940,38 @@ test('the mascot leaves a narrow extras row before the warning does', async () =
   }
 })
 
+test('the context counts against the auto-compact window, as /context does, alerts too', { options: { contextAlerts: '80' } }, async ($, on) => {
+  const clock = host(on)
+  on('session.measure', ($, e) => ({ changed: e.changed }))
+  on('turn.start', ($, e) => ({ turnId: e.turnId }))
+  const toasts: string[] = []
+  on('ui.toast', ($, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.render', ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box key="core" />
+  })
+  compact = { rawMaxTokens: 90_000, isAutoCompactEnabled: true, autoCompactThreshold: 80_000 }
+  try {
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    for (let i = 0; i < 30; i++) await clock.settle()
+    expect(await bandText($)).toContain('45k/90k')
+    // 40% of the model's window, 89% of the one that compacts.
+    await $.session.measure({ ...MEASURE, context: { tokens: 80_000, window: 200_000, percent: 40 } })
+    expect(toasts).toEqual(['上下文已用 80%，可以考虑 /compact'])
+    // Auto-compaction off: the model's window again, read at the next turn.
+    compact = { rawMaxTokens: 90_000, isAutoCompactEnabled: false }
+    await $.turn.start({ text: 'hi', turnId: 't1' })
+    await clock.advance(15_000)
+    for (let i = 0; i < 30; i++) await clock.settle()
+    expect(await bandText($)).toContain('45k/200k')
+  } finally {
+    compact = null
+  }
+})
+
 const MEASURE: SessionMeasureInput = { context: { tokens: 45_000, window: 200_000, percent: 23 }, rateLimits: [], changed: ['context'] }
 
 test('a pushed measurement crossing a threshold toasts at once, and only once', { options: { contextAlerts: '80,90', usageAlerts: '75' } }, async ($, on) => {
@@ -1083,6 +1118,7 @@ test('on Windows the band finds the home, the transcript and its lines without /
   on('session.usage', () => ({
     value: { startedAt: Date.parse('2026-10-02T06:00:00Z'), context: { tokens: 45_000, window: 200_000, percent: 23 }, rateLimits: [], cost: { usd: 1.23 } },
   }))
+  on('session.info', () => ({ value: { transcriptPath: 'C:\\Users\\u\\.claude\\projects\\C--Users-u-proj\\sess-1.jsonl' } }))
   on('session.version', () => ({ value: { version: '2.1.318', base: '2.1.318', builtAt: '2026-10-01T00:00:00Z' } }))
   on('settings.read', () => ({ value: {} }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))

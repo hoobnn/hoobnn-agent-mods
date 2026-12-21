@@ -31,7 +31,7 @@ import { fitColumns, isNarrow, live, useTheme } from './live.js'
 import { BRIDGE, remoteControl } from './remote.js'
 import { gitCounts, renderHud } from './render.js'
 import { factsSummary, type Io, runWithFacts, setIo } from './shims/host.js'
-import { loadHostFacts, type SessionApi } from './stdin.js'
+import { contextPercent, loadHostFacts, type SessionApi } from './stdin.js'
 import { cleanSummary } from './summary.js'
 import { applyPalette, applyTheme, findTheme, moodOf, THEMES } from './themes.js'
 import type { Theme } from './themes.js'
@@ -84,7 +84,11 @@ const PANE = 'hud-detail'
 // Days of spend the store keeps; the HUD draws the last 7.
 const HISTORY_DAYS = 60
 
-setTranscriptProvider(async path => transcriptData(path))
+// Code Mode's Poll only waits on a script: no tool of the turn's, so no place in the tools line.
+setTranscriptProvider(async path => {
+  const data = transcriptData(path)
+  return data && { ...data, tools: data.tools.filter(t => t.name !== 'Poll') }
+})
 
 // Events (tool calls, model requests, turn ends) drive the live updates; the
 // tick only keeps minute-grained clocks (duration, resets, cache) current.
@@ -110,6 +114,25 @@ async function sawBridge($: EngineInterface, origin: { kind: string }): Promise<
 }
 
 type Gauges = { context?: number; fiveHour?: number; sevenDay?: number }
+
+/** The window the context fills before auto-compaction, and the token count it runs at (null: off). */
+type Compaction = { window: number; at: number | null }
+// Read once per model and window, and again each turn (a `/config` change moves it).
+let compaction: (Compaction & { key: string }) | null = null
+
+/**
+ * Where auto-compaction stands, for a model's window of `window` tokens. `/context` and the
+ * status line's percentage count against its window, which may be smaller than the model's;
+ * with auto-compaction off, against the model's.
+ */
+async function compactionOf($: EngineInterface, window: number): Promise<Compaction> {
+  const key = `${await $.session.model()}:${window}`
+  if (compaction?.key !== key) {
+    const b = (await $.session.usage({ breakdown: 'summary' }).catch(() => null))?.context.breakdown
+    compaction = b?.isAutoCompactEnabled ? { key, window: Math.min(window, b.rawMaxTokens), at: b.autoCompactThreshold ?? null } : { key, window, at: null }
+  }
+  return compaction
+}
 
 /** Toasts once per threshold a gauge crosses; re-armed once it drops back. */
 async function alert($: EngineInterface, gauges: Gauges, contextAlerts: number[], usageAlerts: number[]): Promise<void> {
@@ -138,9 +161,10 @@ async function alertScoped($: EngineInterface, windows: readonly { name: string;
 }
 
 /** The gauges a usage reading carries (`$.session.usage()`, or a pushed `session.measure`). */
-function gaugesOf(usage: { context: { percent?: number }; rateLimits: readonly { kind: string; percentUsed: number }[] }): Gauges {
+async function gaugesOf($: EngineInterface, usage: { context: { tokens?: number; window: number; percent?: number }; rateLimits: readonly { kind: string; percentUsed: number }[] }): Promise<Gauges> {
   const percent = (kind: string) => usage.rateLimits.find(r => r.kind === kind)?.percentUsed
-  return { context: usage.context.percent, fiveHour: percent('five_hour'), sevenDay: percent('seven_day') }
+  const { window } = await compactionOf($, usage.context.window)
+  return { context: contextPercent(usage.context, window), fiveHour: percent('five_hour'), sevenDay: percent('seven_day') }
 }
 
 /** The context the next message re-caches, once a cache this session used has expired and holds at least `min` tokens. */
@@ -224,9 +248,6 @@ export const register: Register = (on, options) => {
   let isQueued = false
   let isScheduled = false
   let isStarted = false
-  // Where auto-compaction runs (null: off), for the window it was read for: it
-  // moves only with the window, so a model switch reads it again.
-  let compactAt: { window: number; at: number | null } | null = null
   // The 5-hour window's readings this session: its forecast follows the last hour's pace.
   let fiveHour: Samples | undefined
 
@@ -254,7 +275,7 @@ export const register: Register = (on, options) => {
     }
     const session: SessionApi = {
       info: async () => {
-        const [id, cwd, root, model, usage, version, settings, step, repo] = await Promise.all([
+        const [id, cwd, root, model, usage, version, settings, step, repo, info] = await Promise.all([
           $.session.id(),
           $.session.cwd(),
           $.session.root(),
@@ -264,12 +285,13 @@ export const register: Register = (on, options) => {
           $.settings.read().catch(() => ({})),
           read($, steps),
           $.session.repo().catch(() => null),
+          $.session.info().catch(() => null),
         ])
-        return { id, cwd, root, model, usage, version, settings: settings as Record<string, unknown>, step, repo }
+        const { window: compactWindow } = await compactionOf($, usage.context.window)
+        return { id, cwd, root, model, usage, version, settings: settings as Record<string, unknown>, step, repo, compactWindow, transcriptPath: info?.transcriptPath ?? '' }
       },
       // A value from before 0.4.3 (bare ids) is dropped rather than misread.
       remotes: async () => (await read($, remotes)).filter(r => typeof r === 'object' && r !== null),
-      exists: path => $.fs.exists(path),
     }
     setIo(io)
     after = (ms, fn) => void $.clock.after(ms, fn)
@@ -283,14 +305,10 @@ export const register: Register = (on, options) => {
       const started = Date.now()
       try {
         const { rows, stdin, todayUsd } = await renderHud(io, session)
-        const window = stdin.context_window?.context_window_size ?? 0
-        if (config.compactWarnPercent > 0 && window > 0 && compactAt?.window !== window) {
-          const breakdown = (await $.session.usage({ breakdown: 'summary' }).catch(() => null))?.context.breakdown
-          compactAt = { window, at: breakdown?.isAutoCompactEnabled ? (breakdown.autoCompactThreshold ?? null) : null }
-        }
         const tokens = stdin.context_window?.total_input_tokens ?? 0
+        const compactAt = compaction?.at
         const compactLeft =
-          compactAt?.at && tokens >= (compactAt.at * config.compactWarnPercent) / 100 ? compactAt.at - tokens : null
+          config.compactWarnPercent > 0 && compactAt && tokens >= (compactAt * config.compactWarnPercent) / 100 ? compactAt - tokens : null
         const pet = config.position === 'below' ? await read($, petDock) : null
         const now = await $.clock.now()
         if (todayUsd !== null) await recordSpend(now, todayUsd)
@@ -430,7 +448,7 @@ export const register: Register = (on, options) => {
     // Usage the session already had (a resumed one): alerts now, not after the first measurement.
     const usage = await $.session.usage().catch(() => null)
     if (usage) {
-      await alert($, gaugesOf(usage), config.contextAlerts, config.usageAlerts)
+      await alert($, await gaugesOf($, usage), config.contextAlerts, config.usageAlerts)
     }
     $.clock.every(TICK_MS, () => void refresh())
     void refresh()
@@ -471,8 +489,7 @@ export const register: Register = (on, options) => {
       return setTheme($, picked, schedule)
     }
     if (verb === 'detail') return { text: m((await toggleDetail($)) ? 'pane.opened' : 'pane.closed') }
-    // Diagnostics: the stdin the mod built, its last pass and error. A command, not a
-    // tool: serving a tool takes a `tool.call` hook, which keeps Code Mode off.
+    // Diagnostics: the stdin the mod built, its last pass and error.
     if (verb === 'debug') {
       const report = { lines: live.lastLines, stdin: live.lastStdin, bridgeSessionId: live.bridgeSessionId, sessionFile: live.sessionFile, error: live.lastError, refreshMs: live.refreshMs, columns: live.columns, facts: factsSummary() }
       return { text: JSON.stringify(report, null, 2) }
@@ -545,7 +562,7 @@ export const register: Register = (on, options) => {
 
   // Usage pushed by the engine: the alerts at once, and the gauges redrawn.
   on('session.measure', async ($, e, next) => {
-    await alert($, gaugesOf(e), config.contextAlerts, config.usageAlerts)
+    await alert($, await gaugesOf($, e), config.contextAlerts, config.usageAlerts)
     schedule()
     return next(e)
   })
@@ -577,7 +594,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Tool time and errors, read from the conversation's rows (kit/calls), not `tool.call`.
+  // Tool time and errors, read from the conversation's rows (kit/calls): a `tool.call` hook would stand in every call's way.
   on('session.append', { door: 'response' }, async ($, e, next) => {
     const kept = await next(e)
     if (calls.started(e, Date.now()).length > 0) schedule()
@@ -640,8 +657,10 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // What the turn about to run starts from, for its row in `/hud detail`.
+  // What the main loop's turn about to run starts from, for its row in `/hud detail`.
   on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    compaction = null
     const usage = await $.session.usage().catch(() => null)
     await update($, turnStart, () => ({ usd: usage?.cost?.usd ?? null, tokens: usage?.context.tokens ?? null }))
     return next(e)
@@ -677,7 +696,7 @@ export const register: Register = (on, options) => {
     }
     const count = await update($, turns, n => n + 1)
     // While the model keeps a task list with work left, the list already says what it is doing
-    // (Claude Code draws it, and so do todo-bar and the todos line): no fork, and an older line steps aside.
+    // (Claude Code draws it, and so does the todos line): no fork, and an older line steps aside.
     const todos = live.transcriptPath ? transcriptData(live.transcriptPath)?.todos ?? [] : []
     const hasPlan = todos.some(t => t.status !== 'completed')
     if (hasPlan && (await read($, summary)) !== null) {

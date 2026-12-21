@@ -185,6 +185,20 @@ test('a Code Mode script\'s calls that come after its turn ended count on that t
   expect(await band($)).toBe('')
 })
 
+test('a subagent\'s run begins no receipt of its own: the turn that started it keeps its counts', async ($, on) => {
+  const { clock } = host(on)
+  await $.session.start(START)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  await call($, edit('src/a.ts', 'a', 'b'))
+  await $.turn.start({ text: 'look', turnId: 'a1', agentId: 'agent-1' })
+  await call($, { ...(bash('npm test') as object), agentId: 'agent-1' })
+  await $.turn.complete({ ...DONE, turnId: 'a1', agentId: 'agent-1' })
+  await $.turn.complete(DONE)
+  expect(await band($)).toContain('改动 1 个文件')
+  expect(await band($)).toContain('命令 1')
+})
+
 test('a chat-only turn shows no receipt; an interrupted one is marked', async ($, on) => {
   const { clock } = host(on)
   await $.session.start(START)

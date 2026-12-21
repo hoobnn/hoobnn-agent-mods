@@ -342,7 +342,7 @@ export const register: Register = (on, options) => {
   // Tool calls running now: a pet stays busy until the last of parallel calls ends.
   const running = new Map<string, string>()
   // Calls the model has made and not yet seen answered, a subagent's too, read from
-  // the conversation's rows (kit/calls): a `tool.call` hook would keep Code Mode off.
+  // the conversation's rows (kit/calls).
   const calls = createCalls()
   // The turn's last Code Mode script: a Poll waits on it, so the pet says what it runs.
   let script: string | undefined
@@ -370,6 +370,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     // A session resumed or cleared: no session.start came to pick its theme or read its pet.
     await noteScreenReader($)
     if ((await read($, theme)) === '') await seed($, config)
@@ -392,10 +393,13 @@ export const register: Register = (on, options) => {
     const started = calls.started(e, 0).filter(call => call.agentId === undefined && !call.isSynthetic)
     if (started.length === 0) return kept
     for (const call of started) {
-      const label = call.tool === 'Poll' && script ? script : toolLabel({ ...call.input, tool: call.tool })
+      // A Poll that waits on no script of this turn's (a background task's end) is plumbing: nothing to say.
+      if (call.tool === 'Poll' && !script) continue
+      const label = call.tool === 'Poll' ? script! : toolLabel({ ...call.input, tool: call.tool })
       if (call.tool === 'REPL') script = label
       running.set(call.id, label)
     }
+    if (running.size === 0) return kept
     const asks = started.some(call => call.tool === 'AskUserQuestion')
     await update($, activity, () => (asks ? { act: 'ask' as Act } : { act: 'tool' as Act, tool: busyLabel([...running.values()]) }))
     await publishPet($)
@@ -422,7 +426,8 @@ export const register: Register = (on, options) => {
   // script has run, so the pet hears them here. On the tools it names alone: a `tool.call`
   // hook on WebFetch or WebSearch keeps them from moving to the background. Its rows still
   // keep the count; these only say what runs, and a subagent's are left to its own rows.
-  on('tool.call', { tool: /^(?:Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Glob|Grep|Agent|Task|TodoWrite|Skill)$/ }, async ($, e, next) => {
+  // Hidden, nothing shows it: no hook then (turning the row on reloads the mod).
+  if (config.isVisible) on('tool.call', { tool: /^(?:Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Glob|Grep|Agent|Task|TodoWrite|Skill)$/ }, async ($, e, next) => {
     const call = e as { tool: string; agentId?: string; tool_use_id?: string } & Record<string, unknown>
     if (call.agentId !== undefined || !(await read($, isTurn))) return next(e)
     // The model's own call has its row's entry already: the same key, so it counts once.
@@ -661,12 +666,13 @@ export const register: Register = (on, options) => {
     // to row show as stripes there: the pet in one row, and no scene drawn in blocks.
     const isTerminal = e.surface === 'terminal'
     const drawable = (n: ThemeName) => isTerminal || !THEMES[n].isPixel
-    // Collapsed (ctrl+x ctrl+a), nothing of the band is on screen: one still frame, no timer, no tap.
-    // A scene keyed apart while collapsed mounts again, as a still one, and animates again once expanded.
-    const folded = e.props.isCollapsed
+    // Collapsed (ctrl+x ctrl+a), nothing of the band is on screen; scrolled back, the person is reading
+    // what came before: one still frame of the same size, no timer, no tap. A scene keyed apart meanwhile
+    // mounts again, as a still one, and animates again once expanded or back at the foot.
+    const folded = e.props.isCollapsed || e.props.view.isScrolledBack === true
     const still = isStill || folded
     const keyed = (key: string) => (folded ? `${key}-folded` : key)
-    // Its first frame alone while collapsed: the player's clock then never redraws.
+    // Its first frame alone meanwhile: the player's clock then never redraws.
     const pet = docked && folded ? { ...docked, order: docked.order.slice(0, 1) } : docked
     // Two cells in, and the pet's block on the right.
     const petColumns = pet ? pet.width + 1 + PET_LABEL_W : 0
