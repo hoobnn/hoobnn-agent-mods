@@ -13,8 +13,10 @@ export function hitokotoUrl(categories: string): string {
 }
 
 // The API's text as one plain line: control characters (escapes, newlines) drawn as nothing.
+// Zero-width characters go first: \s misses U+200B, the terminal prints it as "<U+200B>", and it defeats the
+// from / from_who comparison below. U+200D stays, since emoji are joined with it.
 const clean = (value: unknown): string =>
-  typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim() : ''
+  typeof value === 'string' ? value.replace(/[\u{200b}\u{2060}\u{feff}]/gu, '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim() : ''
 
 export function parseQuote(body: string): Quote | null {
   const json = JSON.parse(body) as { hitokoto?: unknown; from?: unknown; from_who?: unknown }

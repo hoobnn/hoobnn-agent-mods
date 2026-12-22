@@ -29,6 +29,12 @@ test('parses quote and attribution', async () => {
   expect(parseQuote('{"hitokoto":""}')).toBe(null)
 })
 
+test('drops zero-width characters, so a source equal to its author shows once', async () => {
+  const q = parseQuote(JSON.stringify({ hitokoto: '一\u{200b}句\u{feff}', from: '樱花庄的宠物女孩', from_who: '樱花庄的宠物女孩\u{200b}' }))!
+  expect(q.text).toBe('一句')
+  expect(attribution(q)).toBe('—— 樱花庄的宠物女孩')
+})
+
 // The /config rows the plugin wrote, as `[key, value]`.
 let rows: [string, unknown][] = []
 
