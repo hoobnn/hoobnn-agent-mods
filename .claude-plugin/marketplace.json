@@ -38,7 +38,7 @@
       "name": "hitokoto",
       "source": "./claude-code/hitokoto",
       "description": "A line from Hitokoto (一言) in a band above the prompt, refreshed on a timer, per session, per prompt or once a day",
-      "version": "0.8.2",
+      "version": "0.8.3",
       "category": "productivity",
       "tags": [
         "hitokoto",
